@@ -1,0 +1,15 @@
+.gradle/
+build/
+out/
+run/
+*.obj
+*.exp
+*.ilk
+*.pdb
+native/*.lib
+native/*.dll
+native/*.exe
+native/jni/
+libs/*.jar
+tools/spbench/.gradle/
+tools/spbench/build/

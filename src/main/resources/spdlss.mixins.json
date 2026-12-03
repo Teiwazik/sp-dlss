@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.spdlss.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "RenderScaleBlitMixin",
+    "WorldRendererMixin",
+    "GameRendererMixin",
+    "RenderSystemMixin",
+    "InGameHudMixin",
+    "GlSamplerMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}

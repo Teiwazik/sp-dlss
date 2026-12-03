@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "spbench",
+  "version": "${version}",
+  "name": "SPBench",
+  "description": "Automated upscaler benchmark: fixed singleplayer scene, SP-DLSS / RenderScale mode sweep, latency, frame-time stats and deterministic motion captures. Runs only when .minecraft/spbench/run.properties exists.",
+  "authors": ["Claude"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.spbench.SPBench"] },
+  "mixins": ["spbench.mixins.json"],
+  "depends": { "fabricloader": ">=0.16.0", "minecraft": "1.21.11", "fabric-api": "*", "java": ">=21" }
+}
