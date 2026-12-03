@@ -1,0 +1,33 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.19.7'
+}
+
+version = '2.1.2+26.1.2'
+group = 'dev.spdlss'
+
+base { archivesName = 'spdlss' }
+
+repositories { mavenCentral() }
+
+dependencies {
+    minecraft "com.mojang:minecraft:26.1.2"
+    implementation "net.fabricmc:fabric-loader:0.20.1"
+    implementation "net.fabricmc.fabric-api:fabric-api:0.155.3+26.1.2"
+    compileOnly files('libs/modmenu-26.1.2.jar')
+    compileOnly files('libs/iris-26.1.2.jar')
+}
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(25) }
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+tasks.withType(JavaCompile).configureEach { it.options.release = 25; it.options.encoding = 'UTF-8' }
+
+processResources {
+    // shared assets, fonts, natives and licenses come from the main (1.21.11) source tree
+    from("../../src/main/resources") { exclude "fabric.mod.json", "spdlss.mixins.json", "spdlss.iris.mixins.json" }
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand 'version': project.version }
+}

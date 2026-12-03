@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "spdlss",
+  "version": "${version}",
+  "name": "SP-DLSS",
+  "description": "NVIDIA DLSS Super Resolution (CNN / Transformer / Transformer 2) for Minecraft with Iris shaders, on top of RenderScale. Depth-reconstructed motion vectors, Reflex-style low-latency mode, own settings screen (F6).",
+  "authors": ["Claude"],
+  "contributors": ["Interop approach inspired by BST DLSS (MIT)"],
+  "license": "MIT",
+  "icon": "assets/spdlss/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.spdlss.SpDlss"],
+    "modmenu": ["dev.spdlss.compat.ModMenuIntegration"]
+  },
+  "mixins": ["spdlss.mixins.json", "spdlss.iris.mixins.json"],
+  "depends": { "fabricloader": ">=0.16.0", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*", "renderscale": "*" },
+  "breaks": { "purescale": "*" },
+  "suggests": { "modmenu": "*", "iris": "*" }
+}

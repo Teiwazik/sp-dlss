@@ -1,8 +1,19 @@
-# SP-DLSS 2.1.2 — DLSS + Frame Generation for Minecraft 1.21.11 + Iris shaders
+# SP-DLSS 2.1.2 — DLSS + Frame Generation for Minecraft 1.21.11 and 26.1.2 / 26.2 / 26.3 + Iris shaders
 
 A Fabric mod built on top of **RenderScale**. RenderScale renders the world (including Iris/Complementary shaders) at a reduced resolution. SP-DLSS replaces its upscaler with **NVIDIA DLSS Super Resolution**, adds **DLSS Frame Generation** (also on RTX 20/30 through opendlssg) and a low-latency mode in the spirit of NVIDIA Reflex.
 
 PureScale is not needed and is incompatible (`breaks` in `fabric.mod.json`): the mod has its own native bridge, its own DLSS runtime search and its own UI.
+
+## Supported Minecraft versions
+
+| Minecraft | Jar | Java | RenderScale | Also needs |
+|---|---|---|---|---|
+| 1.21.11 | `spdlss-2.1.2.jar` | 21+ | 1.4.0-alpha.4+ | Fabric API |
+| 26.1.2 | `spdlss-2.1.2+26.1.2.jar` | 25 | 1.4.0-alpha.4+26.1 | Fabric API, Cloth Config 26.1 |
+| 26.2 | `spdlss-2.1.2+26.2.jar` | 25 | 1.4.0-alpha.4+26.2 | Fabric API, Cloth Config 26.2 |
+| 26.3 | `spdlss-2.1.2+26.3.jar` | 25 | 2.0.0-beta.1+26.3 | Fabric API, Cloth Config 26.3 |
+
+All versions have the same features and UI. On 26.2 and 26.3 the game must run on the **OpenGL** backend (Iris selects it). On Vulkan, SP-DLSS stays inactive. Tested with Fabric Loader 0.20.1, Sodium 0.9.2 and Iris 1.11.4 (26.1.2, 26.2) / 1.11.7 (26.3).
 
 ## What's new in 2.1.2
 
@@ -112,11 +123,13 @@ PureScale is not needed and is incompatible (`breaks` in `fabric.mod.json`): the
 2. Put the compile-only jars in `libs/` (see `libs/README.md`).
 3. `gradle build` (Gradle 9, JDK 21). The jar ends up in `build/libs/`.
 
+Minecraft 26.x builds live in `versions/<mc>/` (Java sources, `fabric.mod.json`, mixin configs). Assets, fonts and natives are shared with the main tree. Build each one with JDK 25: put the compile-only jars in `versions/<mc>/libs/` (see the README there), then run `gradle build` in that folder.
+
 `tools/spbench` is the benchmark mod used for the measurements (FPS, latency, frame captures, PSNR/SSIM analyzer). It is a separate Gradle project.
 
 ## Requirements
 
-Minecraft 1.21.11, Fabric Loader 0.16+, Fabric API, RenderScale 1.4.0-alpha.4+, an NVIDIA RTX GPU with a recent driver, Windows x64. Iris is optional.
+Minecraft 1.21.11 or 26.1.2 / 26.2 / 26.3 (see the table above), Fabric Loader 0.16+ (0.20+ on 26.x), Fabric API, RenderScale, an NVIDIA RTX GPU with a recent driver, Windows x64. Iris is optional.
 
 ## Credits and disclosure
 

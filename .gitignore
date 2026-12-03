@@ -12,4 +12,6 @@ native/*.exe
 native/jni/
 libs/*.jar
 tools/spbench/.gradle/
-tools/spbench/build/
+tools/spbench/build/versions/*/.gradle/
+versions/*/build/
+versions/*/libs/*.jar
