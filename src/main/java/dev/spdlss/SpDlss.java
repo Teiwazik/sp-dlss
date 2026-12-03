@@ -109,6 +109,7 @@ public final class SpDlss implements ClientModInitializer {
         boolean upscaledRecently = frameCounter - lastUpscaleFrame <= 2;
         frameJitterActive = Config.enabled && Config.jitter && available && upscaledRecently && sRw > 0;
         MipBias.update(Config.enabled && available && upscaledRecently && sRw > 0, sRw, sOw);
+        ParticleMotion.beginFrame(Config.enabled && available && sRw > 0);
         if (frameJitterActive) {
             float ratio = (float) sOw / sRw;
             int phases = Math.max(8, Math.round(8f * ratio * ratio));
@@ -184,6 +185,13 @@ public final class SpDlss implements ClientModInitializer {
                         oc.getGlId(), GL43C.GL_TEXTURE_2D, 0, 0, 0, 0, ow, oh, 1);
             }
 
+            // hand-only depth is there when depth/motion were captured before vanilla's hand depth clear
+            if (FrameGen.presenting()) FrameGen.handDepth(motionFrame == frameCounter ? id.getGlId() : 0);
+            if (FrameGen.presenting())
+                FrameGen.afterUpscale(oc.getGlId(), tex[1], tex[2], ow, oh, rw, rh, curProj, curView, prevProj, prevView,
+                        camX, camY, camZ, prevCamX, prevCamY, prevCamZ,
+                        jitterPxX * Config.jitterSignX, jitterPxY * Config.jitterSignY, reset || !havePrev);
+
             lastEvalUs = us;
             totalEvalUs += us;
             evalMsAvg = framesUpscaled == 0 ? us / 1000.0 : evalMsAvg + (us / 1000.0 - evalMsAvg) * 0.05;
@@ -221,7 +229,43 @@ public final class SpDlss implements ClientModInitializer {
                 ? new Matrix4f(prevProj).mul(prevView).translate((float) (camX - prevCamX), (float) (camY - prevCamY), (float) (camZ - prevCamZ))
                 : new Matrix4f(b);
         pass.run(depthTex, tex[1], tex[2], rw, rh, a, b, c, handDist);
+        if (!reset && Config.motionVectors) ParticleMotion.draw(depthTex, tex[2], rw, rh, b, c, curProj, camX, camY, camZ);
         return reset;
+    }
+
+    // opaque-only depth (copied right before translucent terrain)
+    private static int opaqueDepthTex, opaqueW, opaqueH, opaqueFormat;
+    private static long opaqueFrame = -1;
+    private static boolean opaqueLogged, opaqueBroken;
+
+    /** Main pass, before translucent terrain: keep a copy of the opaque-only depth for motion vectors. */
+    public static void beforeTranslucent() {
+        if (!Config.enabled || !available || tex == null || !haveCur || !Config.opaqueDepthMotion || opaqueBroken) return;
+        try {
+            Framebuffer fb = net.minecraft.client.MinecraftClient.getInstance().getFramebuffer();
+            if (fb == null || fb.textureWidth != sRw || fb.textureHeight != sRh) return;
+            if (!(fb.getDepthAttachment() instanceof GlTexture d)) return;
+            int prevTex = GL43C.glGetInteger(GL43C.GL_TEXTURE_BINDING_2D);
+            GL43C.glBindTexture(GL43C.GL_TEXTURE_2D, d.getGlId());
+            int fmt = GL43C.glGetTexLevelParameteri(GL43C.GL_TEXTURE_2D, 0, GL43C.GL_TEXTURE_INTERNAL_FORMAT);
+            if (opaqueDepthTex == 0 || opaqueW != sRw || opaqueH != sRh || opaqueFormat != fmt) {
+                if (opaqueDepthTex != 0) GL43C.glDeleteTextures(opaqueDepthTex);
+                opaqueDepthTex = GL43C.glGenTextures();
+                GL43C.glBindTexture(GL43C.GL_TEXTURE_2D, opaqueDepthTex);
+                GL43C.glTexStorage2D(GL43C.GL_TEXTURE_2D, 1, fmt, sRw, sRh);
+                GL43C.glTexParameteri(GL43C.GL_TEXTURE_2D, GL43C.GL_TEXTURE_MIN_FILTER, GL43C.GL_NEAREST);
+                GL43C.glTexParameteri(GL43C.GL_TEXTURE_2D, GL43C.GL_TEXTURE_MAG_FILTER, GL43C.GL_NEAREST);
+                opaqueW = sRw; opaqueH = sRh; opaqueFormat = fmt;
+            }
+            GL43C.glBindTexture(GL43C.GL_TEXTURE_2D, prevTex);
+            GL43C.glCopyImageSubData(d.getGlId(), GL43C.GL_TEXTURE_2D, 0, 0, 0, 0,
+                    opaqueDepthTex, GL43C.GL_TEXTURE_2D, 0, 0, 0, 0, sRw, sRh, 1);
+            opaqueFrame = frameCounter;
+            if (!opaqueLogged) { opaqueLogged = true; LOG.info("SP-DLSS: motion vectors use opaque-only depth (format 0x{})", Integer.toHexString(fmt)); }
+        } catch (Throwable t) {
+            opaqueBroken = true;
+            LOG.warn("SP-DLSS: opaque depth copy failed, using full depth", t);
+        }
     }
 
     /** Right before vanilla clears depth for the first-person hand: world depth is complete. */
@@ -231,7 +275,8 @@ public final class SpDlss implements ClientModInitializer {
             Framebuffer fb = net.minecraft.client.MinecraftClient.getInstance().getFramebuffer();
             if (fb == null || fb.textureWidth != sRw || fb.textureHeight != sRh) return;
             if (!(fb.getDepthAttachment() instanceof GlTexture d)) return;
-            motionReset = runMotion(d.getGlId(), sRw, sRh, 0f);
+            int depth = opaqueFrame == frameCounter && Config.opaqueDepthMotion ? opaqueDepthTex : d.getGlId();
+            motionReset = runMotion(depth, sRw, sRh, 0f);
             motionFrame = frameCounter;
             if (!earlyLogged) { earlyLogged = true; LOG.info("SP-DLSS: depth/motion captured before hand depth clear"); }
         } catch (Throwable t) {
@@ -255,6 +300,8 @@ public final class SpDlss implements ClientModInitializer {
             if (!NativeDlss.load(baseDir.resolve("bin"))) { status = "native load failed: " + NativeDlss.loadError(); return false; }
             Path cache = baseDir.resolve("ngx");
             Files.createDirectories(cache);
+            // Streamline + opendlssg must come before NGX (DLSS-SR) so NGX sees the GPU through opendlssg's hook
+            if (Config.frameGen) FrameGen.ensureInit();
             String over = Config.dlssDll == null ? "" : Config.dlssDll.trim();
             if (!over.isEmpty()) over = FabricLoader.getInstance().getGameDir().resolve(over).toAbsolutePath().toString();
             int r = NativeDlss.nativeInit(cache.toAbsolutePath().toString(), over);

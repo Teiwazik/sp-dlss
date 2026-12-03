@@ -1,8 +1,20 @@
-# SP-DLSS 2.0 — DLSS for Minecraft 1.21.11 + Iris shaders
+# SP-DLSS 2.1 — DLSS + Frame Generation for Minecraft 1.21.11 + Iris shaders
 
-A Fabric mod built on top of **RenderScale**. RenderScale renders the world (including Iris/Complementary shaders) at a reduced resolution. SP-DLSS replaces its upscaler with **NVIDIA DLSS Super Resolution** and adds a low-latency mode in the spirit of NVIDIA Reflex.
+A Fabric mod built on top of **RenderScale**. RenderScale renders the world (including Iris/Complementary shaders) at a reduced resolution. SP-DLSS replaces its upscaler with **NVIDIA DLSS Super Resolution**, adds **DLSS Frame Generation** (also on RTX 20/30 through opendlssg) and a low-latency mode in the spirit of NVIDIA Reflex.
 
 PureScale is not needed and is incompatible (`breaks` in `fabric.mod.json`): the mod has its own native bridge, its own DLSS runtime search and its own UI.
+
+## What's new in 2.1
+
+- **DLSS Frame Generation (DLSS-G), 2x / 3x / 4x** ("Frame Gen" in the F6 menu, `frameGen`, `fgFrames`).
+  - Minecraft draws with OpenGL, DLSS-G only works on a D3D12/Vulkan swap chain. While frame generation is on, a child window covers the game window and a D3D12 swap chain (through NVIDIA Streamline) presents into it; the GL window stops swapping.
+  - Frames, depth and motion vectors are shared between GL and D3D12 without CPU copies (`GL_EXT_memory_object_win32`, `GL_EXT_semaphore_win32`); NVIDIA Reflex (the real one, from Streamline) paces the frames.
+  - **RTX 40/50**: works natively. **RTX 20/30**: through [opendlssg](https://github.com/rodjunger/opendlssgenabler) (GPL-3.0, built from source, see `third_party/opendlssg`), `fgUnlock=true`. Tested on an RTX 3060 Ti at 2x–4x.
+  - DLSS-G pauses itself in menus and while the game window is not in front.
+  - The HUD and the first-person hand are passed as a UI mask (`fgStableHud`): they are taken from the newest real frame instead of being warped.
+- **Particles get their own motion vectors** (`particleMotion`): every billboard particle reports where it was drawn; a small instanced pass writes its real motion over the camera motion. Less ghosting with DLSS and frame generation.
+- **Glass and water**: motion vectors come from the depth before translucent terrain (`opaqueDepthMotion`), so what is seen through glass moves with its own depth.
+- **FPS readouts with frame generation**: the overlay and the F3 screen show the frames that reach the screen, the rendered rate and the measured multiplier (`104 fps (DLSS-G 4.0x, rendered 26)`).
 
 ## What's new in 2.0
 
@@ -47,6 +59,11 @@ PureScale is not needed and is incompatible (`breaks` in `fabric.mod.json`): the
 | Shaders (`shaderTweaks`) | auto-adapt the shader pack to DLSS | on |
 | `mipBias`, `mipBiasOffset` | on / off; extra offset | on; 0 |
 | `dlssDll` | path to an NVIDIA-signed nvngx_dlss.dll | (empty = from the driver) |
+| Frame Gen (`frameGen`, `fgFrames`) | off / 2x / 3x / 4x (`fgFrames` = generated frames per rendered frame, 1–5) | off |
+| `fgUnlock` | load opendlssg so DLSS-G runs on RTX 20/30 | on |
+| `fgStableHud` | HUD and hand are not warped by frame generation | on |
+| `particleMotion` | motion vectors for particles | on |
+| `opaqueDepthMotion` | motion vectors from depth without glass/water | on |
 
 ## How it works
 
@@ -65,7 +82,9 @@ PureScale is not needed and is incompatible (`breaks` in `fabric.mod.json`): the
 
 ## Limitations
 
-- Motion vectors are camera-only. Mobs and particles have no vectors of their own, so DLSS handles them with its own rejection.
+- Motion vectors are camera-only, plus particles. Mobs, players and item entities have no vectors of their own, so DLSS handles them with its own rejection; with frame generation they can show small trails.
+- Frame generation: the hand and HUD move at the rendered rate (they are not interpolated). Rain/snow, item pickup and elder guardian particles keep camera motion. Expect higher latency than without it, as with DLSS-G anywhere; Reflex is enabled automatically.
+- Frame generation needs hardware-accelerated GPU scheduling (Windows setting) and a window mode the game draws into (windowed / borderless).
 - Shader-pack effects that run before DLSS (TAA/FXAA, motion blur, sharpening, grain, aberration, the pack's own upscaler) blur the image. While DLSS is on, the mod switches them off itself ("Shaders" toggle, `shaderTweaks`). Iris gets the overrides in memory only, so the pack's option file stays as is; when DLSS is turned off, the pack reloads with your own settings. Tested on Complementary, Iteration T and Noble. On this GPU, ReVespera VXPT fails to compile even without the mod ("too many instructions").
 - The Reflex mode is not NVIDIA Reflex: the Reflex Analyzer and the latency marker in NVIDIA App won't see it. It is the same algorithm, in OpenGL.
 - NVIDIA RTX and Windows only.
@@ -73,6 +92,7 @@ PureScale is not needed and is incompatible (`breaks` in `fabric.mod.json`): the
 ## Building
 
 1. Native DLL: `native\build.bat` (VS Build Tools + Windows SDK, `JAVA_HOME` = JDK 21). It copies `spdlss.dll` into `src/main/resources/natives/`. A prebuilt DLL is already committed.
+   - Frame generation runtime (`src/main/resources/natives/fg/`): the six Streamline production DLLs come unmodified from the [Streamline SDK](https://github.com/NVIDIA-RTX/Streamline/releases) `bin/x64`; `odg_spdlss.dll` is built with `third_party/opendlssg/build.bat`.
 2. Put the compile-only jars in `libs/` (see `libs/README.md`).
 3. `gradle build` (Gradle 9, JDK 21). The jar ends up in `build/libs/`.
 
@@ -86,6 +106,8 @@ Minecraft 1.21.11, Fabric Loader 0.16+, Fabric API, RenderScale 1.4.0-alpha.4+, 
 
 - The GL↔D3D11 interop approach comes from BST DLSS (MIT, `LICENSE-bst-dlss.txt`). The 2.0 native code was written from scratch.
 - Most of the code and documentation in this project was generated with an AI assistant (Claude, Anthropic), then reviewed and tested in game.
-- NVIDIA, DLSS and Reflex are trademarks of NVIDIA Corporation. The project is not affiliated with NVIDIA and does not redistribute NVIDIA software.
+- Frame generation uses [NVIDIA Streamline](https://github.com/NVIDIA-RTX/Streamline) (MIT). Its production binaries (`sl.*.dll`, `nvngx_dlssg.dll`) are redistributed unmodified, as the Streamline SDK intends, and are checked for NVIDIA's signature before loading. DLSS Super Resolution itself is still taken from the installed NVIDIA driver.
+- [opendlssg](https://github.com/rodjunger/opendlssgenabler) by rodjunger (GPL-3.0) enables DLSS-G on RTX 20/30; its source, patch and build script are in `third_party/opendlssg`. Enabling frame generation on GPUs NVIDIA does not support is unofficial: use it at your own risk.
+- NVIDIA, DLSS, Reflex and Streamline are trademarks of NVIDIA Corporation. The project is not affiliated with NVIDIA.
 
-License: MIT (`LICENSE`).
+License: the SP-DLSS source code is MIT (`LICENSE`). Release jars also contain `odg_spdlss.dll` (GPL-3.0), so a release jar as a whole is distributed under the GPL-3.0; see `src/main/resources/natives/fg/NOTICE.txt`.

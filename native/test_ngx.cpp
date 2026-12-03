@@ -1,8 +1,7 @@
 // Standalone NGX stress test (no GL): create -> evaluate -> release textures -> next preset.
 #include "spdlss.cpp"
 int wmain(int argc, wchar_t** argv) {
-    wchar_t tmp[MAX_PATH]; GetTempPathW(MAX_PATH, tmp); wcscat_s(tmp, L"spdlss_ngx_test");
-    int r = InitCore(tmp, argc > 1 ? argv[1] : L"");
+    int r = InitCore(L"C:\\Users\\pilot\\AppData\\Local\\Temp\\spdlss_ngx_test", argc > 1 ? argv[1] : L"");
     printf("init=%d diag=%s\n", r, g_diag);
     if (r != 1) return 1;
     int presets[] = {5, 6, 10, 11, 12, 13, 0, 11, 5, 13, 11, 6, 12, 10};

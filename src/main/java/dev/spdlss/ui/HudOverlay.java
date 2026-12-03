@@ -31,8 +31,14 @@ public final class HudOverlay {
                 : Config.enabled ? "DLSS …" : L.t("DLSS выкл", "DLSS off");
         String lat = LowLatency.isWorking() ? String.format(Locale.ROOT, "%.1f %s", LowLatency.latencyMs, L.t("мс", "ms")) : "—";
 
+        boolean gen = dev.spdlss.FrameGen.generating();
+        int outFps = dev.spdlss.FrameGen.outputFps(fps);
+        float mult = dev.spdlss.FrameGen.multiplier();
+
         if (mode == Config.Hud.COMPACT) {
-            String s = dlss + "  " + fps + " FPS  " + lat;
+            String s = gen
+                    ? dlss + "  " + outFps + " FPS  " + String.format(Locale.ROOT, "(DLSS-G %.1fx, %s %d)", mult, L.t("рендер", "rendered"), fps) + "  " + lat
+                    : dlss + "  " + fps + " FPS  " + lat;
             int w = tr().getWidth(s) + 8;
             int[] o = origin(mc, w, 13);
             rect(c, o[0], o[1], w, 13, 0x90101317);
@@ -49,7 +55,14 @@ public final class HudOverlay {
             lines.add(new String[]{"Mip bias", dev.spdlss.MipBias.current() == 0f ? "0" : String.format(Locale.ROOT, "%.2f", dev.spdlss.MipBias.current())});
             lines.add(new String[]{"DLSS CPU", String.format(Locale.ROOT, "%.2f %s", SpDlss.evalMsAvg, L.t("мс", "ms"))});
         }
-        lines.add(new String[]{"FPS", fps + String.format(Locale.ROOT, "  (%.1f %s)", LowLatency.frameMs, L.t("мс", "ms"))});
+        if (gen) {
+            lines.add(new String[]{"FPS", outFps + "  " + L.t("(рендер ", "(rendered ") + fps + String.format(Locale.ROOT, ", %.1f %s)", LowLatency.frameMs, L.t("мс", "ms"))});
+            lines.add(new String[]{L.t("Генерация", "Frame Gen"), String.format(Locale.ROOT, "DLSS-G %.1fx  +%d FPS", mult, Math.max(0, outFps - fps))});
+        } else {
+            lines.add(new String[]{"FPS", fps + String.format(Locale.ROOT, "  (%.1f %s)", LowLatency.frameMs, L.t("мс", "ms"))});
+            if (dev.spdlss.FrameGen.presenting())
+                lines.add(new String[]{L.t("Генерация", "Frame Gen"), L.t("DLSS-G пауза (меню или окно не активно)", "DLSS-G paused (menu or window not focused)")});
+        }
         lines.add(new String[]{L.t("Задержка", "Latency"), lat + (LowLatency.isWorking() ? String.format(Locale.ROOT, "  p95 %.1f", LowLatency.latencyP95Ms) : "")});
         lines.add(new String[]{"GPU / CPU", String.format(Locale.ROOT, "%.1f / %.1f %s", LowLatency.gpuMs, LowLatency.cpuMs, L.t("мс", "ms"))});
         lines.add(new String[]{"Reflex", Config.reflex.label() + (LowLatency.sleepMs > 0.05 ? String.format(Locale.ROOT, "  (%s %.1f)", L.t("ожид.", "wait"), LowLatency.sleepMs) : "")});

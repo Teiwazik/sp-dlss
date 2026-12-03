@@ -149,6 +149,26 @@ public final class SpDlssScreen extends Screen {
                 .tip(L.t("Векторы движения камеры (из глубины).", "Camera motion vectors (from depth)."),
                         L.t("Без них картинка мылится при повороте.", "Without them motion gets blurry."))
                 .activeWhen(() -> Config.enabled).at(rightX + cx, y, cw, ctrlH), () -> !Config.enabled);
+        y += rowH;
+        add(L.t("Генерация", "Frame Gen"), rightX, y, new Segmented<>(() -> new Integer[]{0, 1, 2, 3},
+                v -> v == 0 ? L.t("Выкл", "Off") : (v + 1) + "x",
+                () -> Config.frameGen ? Math.min(3, Config.fgFrames) : 0,
+                v -> {
+                    Config.frameGen = v > 0;
+                    if (v > 0) Config.fgFrames = v;
+                    dev.spdlss.FrameGen.settingsChanged();
+                    Config.save();
+                })
+                .optionTips(v -> v == 0
+                        ? List.of(Text.literal(L.t("Генерация кадров выключена", "Frame generation off")))
+                        : List.of(Text.literal("DLSS Frame Generation " + (v + 1) + "x"),
+                        Text.literal(L.t("Нейросеть NVIDIA дорисовывает " + v + (v == 1 ? " кадр" : " кадра") + " между настоящими.",
+                                "NVIDIA's network inserts " + v + " frame" + (v == 1 ? "" : "s") + " between real ones.")).withColor(DIM),
+                        Text.literal(L.t("Нужен включённый DLSS. Задержка ввода немного растёт.", "Needs DLSS on. Adds a little input latency.")).withColor(DIM),
+                        Text.literal(L.t("RTX 30 — через opendlssg. 3x/4x — если GPU позволяет.", "RTX 30 via opendlssg. 3x/4x if the GPU allows it.")).withColor(DIM),
+                        Text.literal(L.t("Если не заработало — перезапустите игру.", "If it does not start, restart the game.")).withColor(DIM)))
+                .activeWhen(() -> Config.enabled).at(rightX + cx, y, cw, ctrlH), () -> !Config.enabled);
+        fgStatusY = y + rowH;
 
         // ---------------------------------------------------------- footer
         int fy = py + ph - 22;
@@ -358,7 +378,24 @@ public final class SpDlssScreen extends Screen {
         return BAD;
     }
 
+    private int fgStatusY;
+
+    private void drawFrameGenStatus(DrawContext c) {
+        if (!Config.frameGen) return;
+        String s; int col = FAINT;
+        if (dev.spdlss.FrameGen.presenting()) {
+            int n = dev.spdlss.FrameGen.presentedPerFrame;
+            s = n > 1 ? String.format(Locale.ROOT, L.t("генерация работает: %dx", "frame gen active: %dx"), n)
+                    : L.t("генерация: пауза (меню)", "frame gen: paused (menu)");
+            col = n > 1 ? ACCENT : FAINT;
+        } else if (dev.spdlss.FrameGen.initFailed()) { s = dev.spdlss.FrameGen.status; col = BAD; }
+        else if (!SpDlss.isActive()) s = L.t("генерация ждёт DLSS", "frame gen waits for DLSS");
+        else s = dev.spdlss.FrameGen.status;
+        small(c, ellipsize(s, (int) (colW / 0.75f)), rightX, fgStatusY, col, 0.75f);
+    }
+
     private void drawFooterInfo(DrawContext c) {
+        drawFrameGenStatus(c);
         String hint = L.t("F6 — меню · F7 — вкл/выкл · F8 — режим", "F6 menu · F7 on/off · F8 mode");
         float s = 0.75f;
         int w = smallWidth(hint, s);

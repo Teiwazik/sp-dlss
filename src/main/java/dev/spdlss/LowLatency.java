@@ -155,6 +155,7 @@ public final class LowLatency {
     private static long pace() {
         Config.Reflex mode = Config.reflex;
         if (mode == Config.Reflex.OFF || frameIdx == 0) return 0;
+        if (FrameGen.presenting()) return 0;   // NVIDIA Reflex (Streamline) paces the frame instead
         long t0 = System.nanoTime();
         if (mode == Config.Reflex.ULTRA) {
             int s = (int) ((frameIdx - 1) % RING);

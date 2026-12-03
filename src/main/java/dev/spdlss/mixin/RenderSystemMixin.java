@@ -1,6 +1,9 @@
 package dev.spdlss.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.systems.RenderSystem;
+import dev.spdlss.FrameGen;
 import dev.spdlss.LowLatency;
 import net.minecraft.client.util.Window;
 import net.minecraft.client.util.tracy.TracyFrameCapturer;
@@ -23,6 +26,13 @@ public class RenderSystemMixin {
 
     @Inject(method = "flipFrame", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/RenderSystem;pollEvents()V", ordinal = 1), require = 0)
     private static void spdlss$beforeInput(Window window, TracyFrameCapturer capturer, CallbackInfo ci) {
+        FrameGen.frameStart();
         LowLatency.beginFrame();
+    }
+
+    /** Frame generation presents through its own D3D12 swap chain instead. */
+    @WrapOperation(method = "flipFrame", at = @At(value = "INVOKE", target = "Lorg/lwjgl/glfw/GLFW;glfwSwapBuffers(J)V", remap = false), require = 0)
+    private static void spdlss$swap(long handle, Operation<Void> original) {
+        if (!FrameGen.swap(handle)) original.call(handle);
     }
 }

@@ -24,4 +24,15 @@ public class WorldRendererMixin {
         Vec3d p = camera.getCameraPos();
         SpDlss.captureCamera(positionMatrix, projectionMatrix, p.x, p.y, p.z);
     }
+
+    /**
+     * Main pass, right before translucent terrain (glass, water, ice): depth holds only opaque geometry. Motion is
+     * built from this depth, so what is seen through glass moves with its own depth, not with the glass pane.
+     * Bound to the profiler section name, which survives other mods replacing the terrain draw itself.
+     */
+    @Inject(method = "method_62214", require = 0, at = @At(value = "INVOKE_STRING",
+            target = "Lnet/minecraft/util/profiler/Profiler;push(Ljava/lang/String;)V", args = "ldc=translucent"))
+    private void spdlss$beforeTranslucent(CallbackInfo ci) {
+        SpDlss.beforeTranslucent();
+    }
 }

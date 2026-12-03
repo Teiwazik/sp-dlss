@@ -187,6 +187,8 @@ static bool SignedByNvidia(const wchar_t* path) {
     return ok;
 }
 
+bool SpdlssSignedByNvidia(const wchar_t* path) { return SignedByNvidia(path); }   // used by fg.cpp
+
 static bool IsPE(const wchar_t* path) {
     HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
     if (f == INVALID_HANDLE_VALUE) return false;

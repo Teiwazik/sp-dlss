@@ -1,0 +1,17 @@
+diff --git a/src/core/hooks.h b/src/core/hooks.h
+index c53c32e..bdeaea2 100644
+--- a/src/core/hooks.h
++++ b/src/core/hooks.h
+@@ -6,7 +6,12 @@
+ 
+ // The return address of the current function, used to tell which module made a
+ // call into a hook.
++#ifdef _MSC_VER
++#include <intrin.h>
++#define ODG_RETURN_ADDRESS() _ReturnAddress()
++#else
+ #define ODG_RETURN_ADDRESS() __builtin_return_address(0)
++#endif
+ 
+ // Inline hooks, on top of MinHook.
+ //

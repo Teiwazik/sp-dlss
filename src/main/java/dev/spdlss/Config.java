@@ -102,6 +102,18 @@ public final class Config {
     public static volatile boolean motionVectors = true;
     /** Switch off shader-pack TAA, motion blur, sharpening etc. while DLSS is on. */
     public static volatile boolean shaderTweaks = true;
+    /** DLSS Frame Generation (Streamline DLSS-G through a D3D12 presenter). */
+    public static volatile boolean frameGen = false;
+    /** Generated frames per rendered frame (1 = 2x). */
+    public static volatile int fgFrames = 1;
+    /** RTX 30: load opendlssg (odg_spdlss.dll) so NVIDIA's DLSS-G runtime runs on Ampere. */
+    public static volatile boolean fgUnlock = true;
+    /** Frame generation: HUD and first-person hand are not warped (taken from the newest real frame). */
+    public static volatile boolean fgStableHud = true;
+    /** Particles get their own motion vectors (less ghosting with DLSS and frame generation). */
+    public static volatile boolean particleMotion = true;
+    /** Motion vectors from depth without translucent blocks: what is behind glass/water moves correctly. */
+    public static volatile boolean opaqueDepthMotion = true;
     // advanced (file only)
     public static volatile double resetDistance = 8.0;
     public static volatile double handDistance = 0.5;
@@ -151,6 +163,12 @@ public final class Config {
         jitter = bool(pr, "jitter", jitter);
         motionVectors = bool(pr, "motionVectors", motionVectors);
         shaderTweaks = bool(pr, "shaderTweaks", shaderTweaks);
+        frameGen = bool(pr, "frameGen", frameGen);
+        fgFrames = Math.max(1, Math.min(5, (int) dbl(pr, "fgFrames", fgFrames)));
+        fgUnlock = bool(pr, "fgUnlock", fgUnlock);
+        fgStableHud = bool(pr, "fgStableHud", fgStableHud);
+        particleMotion = bool(pr, "particleMotion", particleMotion);
+        opaqueDepthMotion = bool(pr, "opaqueDepthMotion", opaqueDepthMotion);
         resetDistance = dbl(pr, "resetDistance", resetDistance);
         handDistance = dbl(pr, "handDistance", handDistance);
         jitterSignX = flt(pr, "jitterSignX", jitterSignX);
@@ -186,6 +204,12 @@ public final class Config {
         pr.setProperty("jitter", String.valueOf(jitter));
         pr.setProperty("motionVectors", String.valueOf(motionVectors));
         pr.setProperty("shaderTweaks", String.valueOf(shaderTweaks));
+        pr.setProperty("frameGen", String.valueOf(frameGen));
+        pr.setProperty("fgFrames", String.valueOf(fgFrames));
+        pr.setProperty("fgUnlock", String.valueOf(fgUnlock));
+        pr.setProperty("fgStableHud", String.valueOf(fgStableHud));
+        pr.setProperty("particleMotion", String.valueOf(particleMotion));
+        pr.setProperty("opaqueDepthMotion", String.valueOf(opaqueDepthMotion));
         pr.setProperty("resetDistance", String.valueOf(resetDistance));
         pr.setProperty("handDistance", String.valueOf(handDistance));
         pr.setProperty("jitterSignX", String.valueOf(jitterSignX));
@@ -199,6 +223,7 @@ public final class Config {
                     + "quality: DLAA ULTRA_QUALITY QUALITY BALANCED PERFORMANCE ULTRA_PERFORMANCE CUSTOM (customScale 0.33..1)\n"
                     + "model: AUTO CNN TRANSFORMER TRANSFORMER2; preset: 0 = model default, 5=E 6=F 10=J 11=K 12=L 13=M\n"
                     + "reflex: OFF ON ULTRA; hud: OFF COMPACT FULL; whenOff: NATIVE FSR\n"
+                    + "frameGen: DLSS Frame Generation (needs DLSS on); fgFrames: generated frames per frame (1 = 2x); fgUnlock: opendlssg on RTX 30; fgStableHud: HUD and hand are not warped by frame generation; particleMotion: motion vectors for particles; opaqueDepthMotion: motion from depth without glass/water\n"
                     + "mipBias: sharper distant textures while upscaling (LOD bias log2(render/output) + mipBiasOffset)\n"
                     + "dlssDll: optional path to an NVIDIA-signed nvngx_dlss.dll (default: newest from the NVIDIA driver)");
         } catch (IOException e) { SpDlss.LOG.warn("config write failed", e); }
@@ -207,6 +232,7 @@ public final class Config {
     public static void resetDefaults() {
         enabled = true; quality = Quality.QUALITY; customScale = 0.667f; model = Model.CNN; preset = 0;
         sharpness = 0.2f; reflex = Reflex.ON; hud = Hud.OFF; hudCorner = Corner.BOTTOM_RIGHT; whenOff = WhenOff.NATIVE; jitter = true; motionVectors = true; shaderTweaks = true;
+        frameGen = false; fgFrames = 1; fgUnlock = true; fgStableHud = true; particleMotion = true; opaqueDepthMotion = true;
     }
 
     private static boolean bool(Properties p, String k, boolean d) { String v = p.getProperty(k); return v == null ? d : Boolean.parseBoolean(v.trim()); }

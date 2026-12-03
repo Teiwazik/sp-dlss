@@ -9,7 +9,11 @@
     "GameRendererMixin",
     "RenderSystemMixin",
     "InGameHudMixin",
-    "GlSamplerMixin"
+    "GlSamplerMixin",
+    "WindowMixin",
+    "FpsDebugHudEntryMixin",
+    "ParticleAccessor",
+    "BillboardParticleMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }

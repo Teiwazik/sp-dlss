@@ -1,0 +1,16 @@
+SP-DLSS frame generation runtime files
+
+sl.interposer.dll, sl.common.dll, sl.dlss_g.dll, sl.reflex.dll, sl.pcl.dll, nvngx_dlssg.dll
+  NVIDIA Streamline SDK 2.x production binaries, unmodified and NVIDIA-signed.
+  Copyright (c) NVIDIA CORPORATION. Distributed under the Streamline SDK license (MIT), see LICENSE-streamline.txt.
+  https://github.com/NVIDIA-RTX/Streamline
+  SP-DLSS checks the NVIDIA signature before loading them.
+
+odg_spdlss.dll, opendlssg.ini
+  opendlssg (opendlssgenabler) by rodjunger, GPL-3.0, see LICENSE-opendlssg-GPL-3.0.txt.
+  Built from upstream commit fc35813ae507f58a0a685110cc553a64cad7a79d with a small MSVC patch and an
+  embedding entry point. Complete corresponding source and build script: third_party/opendlssg in
+  https://github.com/Teiwazik/sp-dlss ; upstream: https://github.com/rodjunger/opendlssgenabler
+  Loaded only on RTX 20/30 GPUs and only when "fgUnlock" is enabled.
+
+NVIDIA, DLSS, Reflex and Streamline are trademarks of NVIDIA Corporation. SP-DLSS is not affiliated with NVIDIA.

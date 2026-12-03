@@ -15,6 +15,7 @@ public class GameRendererMixin {
     @Inject(method = "renderWorld", at = @At("HEAD"))
     private void spdlss$beginFrame(RenderTickCounter tickCounter, CallbackInfo ci) {
         SpDlss.beginFrame();
+        dev.spdlss.FrameGen.renderStart();
     }
 
     /** World depth is complete right before vanilla clears it for the first-person hand. */

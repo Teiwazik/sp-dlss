@@ -46,6 +46,35 @@ public final class NativeDlss {
         }
     }
 
+    /** Streamline (NVIDIA, MIT) and opendlssg (GPL-3.0) binaries shipped in the jar under /natives/fg/. */
+    private static final String[] FG_FILES = {
+            "sl.interposer.dll", "sl.common.dll", "sl.dlss_g.dll", "sl.reflex.dll", "sl.pcl.dll", "nvngx_dlssg.dll",
+            "odg_spdlss.dll", "opendlssg.ini"};
+
+    /** Extracts the frame-generation binaries into {@code dir} (only files whose size changed are rewritten). */
+    public static synchronized boolean extractFrameGen(Path dir) {
+        try {
+            Files.createDirectories(dir);
+            for (String name : FG_FILES) {
+                byte[] data;
+                try (InputStream in = NativeDlss.class.getResourceAsStream("/natives/fg/" + name)) {
+                    if (in == null) { SpDlss.LOG.warn("SP-DLSS: natives/fg/{} missing from jar", name); return false; }
+                    data = in.readAllBytes();
+                }
+                Path target = dir.resolve(name);
+                if (Files.exists(target) && Files.size(target) == data.length) continue;
+                if (name.endsWith(".ini") && Files.exists(target)) continue;   // keep user edits
+                Path tmp = dir.resolve(name + ".tmp");
+                Files.write(tmp, data);
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return true;
+        } catch (Throwable t) {
+            SpDlss.LOG.error("SP-DLSS: frame generation files could not be extracted", t);
+            return false;
+        }
+    }
+
     public static boolean isLoaded() { return loaded; }
     public static String loadError() { return loadError; }
 
@@ -67,4 +96,20 @@ public final class NativeDlss {
     /** High-resolution sleep (waitable timer + short spin). */
     public static native void nativePreciseSleep(long nanos);
     public static native void nativeShutdown();
+
+    // ---- frame generation (fg.cpp) ----
+    /** @return 1 = DLSS-G ready, 0 = not supported, negative = error (see nativeFgInfo) */
+    public static native int nativeFgInit(String binDir, String odgDll);
+    public static native String nativeFgInfo();
+    /** @return GL textures {final RGBA8, hudless RGBA8, depth R32F, mvec RG16F} or null */
+    public static native int[] nativeFgCreate(long hwnd, int w, int h, int rw, int rh);
+    public static native void nativeFgDestroy();
+    public static native void nativeFgFrameStart(int reflexMode);
+    public static native void nativeFgMarker(int marker);
+    /** @return 0 ok, negative on failure */
+    public static native int nativeFgPresent(float[] constants, int flags, int mode, int frames);
+    /** {frames presented per rendered frame, DLSS-G status flags, max generated frames} */
+    public static native int[] nativeFgStats();
+    public static native String nativeFgDrainLog();
+    public static native void nativeFgShutdown();
 }
