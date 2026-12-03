@@ -21,6 +21,7 @@ final class UiMaskPass {
             uniform sampler2D uHand;     // render-resolution hand-only depth, GL orientation (bottom-up)
             uniform sampler2D uPrevHand; // previous frame's hand mask (output resolution, D3D orientation)
             uniform bool uUseHand;
+            uniform float uHandMax;      // depth below this is the hand (hand-only buffer: < 1; Iris: compressed hand depth)
             uniform bool uUsePrev;
             uniform vec2 uOut;           // output size
             layout(location = 0) out vec4 oMask;
@@ -36,7 +37,7 @@ final class UiMaskPass {
                     for (int y = -2; y <= 2 && hand < 1.0; y++)
                         for (int x = -2; x <= 2; x++) {
                             float z = texelFetch(uHand, clamp(q + ivec2(x, y), ivec2(0), hs - 1), 0).r;
-                            if (z < 0.99999) { hand = 1.0; break; }
+                            if (z < uHandMax) { hand = 1.0; break; }
                         }
                 }
                 float a = hand;
@@ -51,12 +52,12 @@ final class UiMaskPass {
             """;
 
     private final GlStateSnapshot state = new GlStateSnapshot();
-    private int program, vao, fbo, locFinal, locHudless, locHand, locPrev, locUseHand, locUsePrev, locOut;
+    private int program, vao, fbo, locFinal, locHudless, locHand, locPrev, locUseHand, locUsePrev, locOut, locHandMax;
     private final int[] handMask = new int[2];   // ping-pong: this frame's hand mask / previous frame's
     private int maskW, maskH, cur;
     private boolean prevValid;
 
-    void run(int finalTex, int hudlessTex, int handDepthTex, int dstTex, int w, int h) {
+    void run(int finalTex, int hudlessTex, int handDepthTex, float handMax, int dstTex, int w, int h) {
         if (program == 0) {
             program = GlStateSnapshot.program(GlStateSnapshot.FULLSCREEN_VS, FS, "frame generation UI mask");
             locFinal = GL33C.glGetUniformLocation(program, "uFinal");
@@ -64,6 +65,7 @@ final class UiMaskPass {
             locHand = GL33C.glGetUniformLocation(program, "uHand");
             locPrev = GL33C.glGetUniformLocation(program, "uPrevHand");
             locUseHand = GL33C.glGetUniformLocation(program, "uUseHand");
+            locHandMax = GL33C.glGetUniformLocation(program, "uHandMax");
             locUsePrev = GL33C.glGetUniformLocation(program, "uUsePrev");
             locOut = GL33C.glGetUniformLocation(program, "uOut");
             vao = GL33C.glGenVertexArrays();
@@ -113,6 +115,7 @@ final class UiMaskPass {
             GL33C.glUniform1i(locHand, 2);
             GL33C.glUniform1i(locPrev, 3);
             GL33C.glUniform1i(locUseHand, handDepthTex != 0 ? 1 : 0);
+            GL33C.glUniform1f(locHandMax, handMax);
             GL33C.glUniform1i(locUsePrev, prevValid ? 1 : 0);
             GL33C.glUniform2f(locOut, w, h);
             GL33C.glBindVertexArray(vao);

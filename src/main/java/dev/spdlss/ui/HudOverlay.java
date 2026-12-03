@@ -39,11 +39,11 @@ public final class HudOverlay {
             String s = gen
                     ? dlss + "  " + outFps + " FPS  " + String.format(Locale.ROOT, "(DLSS-G %.1fx, %s %d)", mult, L.t("рендер", "rendered"), fps) + "  " + lat
                     : dlss + "  " + fps + " FPS  " + lat;
-            int w = tr().getWidth(s) + 8;
-            int[] o = origin(mc, w, 13);
-            rect(c, o[0], o[1], w, 13, 0x90101317);
-            c.fill(o[0], o[1], o[0] + 2, o[1] + 13, active ? ACCENT : FAINT);
-            text(c, s, o[0] + 5, o[1] + 3, TEXT);
+            int w = tr().getWidth(s) + 18, h = 15;
+            int[] o = origin(mc, w, h);
+            glass(c, o[0], o[1], w, h, h / 2f, 0xB0121814, 0xC8070A08, 0.6f);
+            dot(c, o[0] + 6, o[1] + 5.5f, active);
+            text(c, s, o[0] + 12, o[1] + 4, TEXT);
             return;
         }
 
@@ -69,17 +69,30 @@ public final class HudOverlay {
 
         int lw = 0, vw = 0;
         for (String[] l : lines) { lw = Math.max(lw, tr().getWidth(l[0])); vw = Math.max(vw, tr().getWidth(l[1])); }
-        int w = lw + vw + 18, h = lines.size() * 10 + 6;
+        int w = lw + vw + 24, h = lines.size() * 10 + 13;
         int[] o = origin(mc, w, h);
-        rect(c, o[0], o[1], w, h, 0xA0101317);
-        c.fill(o[0], o[1], o[0] + 2, o[1] + h, active ? ACCENT : FAINT);
-        int y = o[1] + 4;
+        glass(c, o[0], o[1], w, h, 7f, 0xB0121814, 0xC8070A08, 0.5f);
+        int y = o[1] + 5;
         for (int i = 0; i < lines.size(); i++) {
             String[] l = lines.get(i);
-            text(c, l[0], o[0] + 6, y, i == 0 ? TEXT : DIM);
-            text(c, l[1], o[0] + 10 + lw, y, i == 0 ? (active ? ACCENT : DIM) : TEXT);
+            if (i == 0) {
+                dot(c, o[0] + 7, y + 2.5f, active);
+                text(c, l[0], o[0] + 13, y, TEXT);
+                textRight(c, l[1], o[0] + w - 8, y, active ? ACCENT_HI : DIM);
+                fadeLine(c, o[0] + 6, y + 11, w - 12, 0x30FFFFFF);
+                y += 13;
+                continue;
+            }
+            text(c, l[0], o[0] + 8, y, DIM);
+            text(c, l[1], o[0] + 14 + lw, y, TEXT);
             y += 10;
         }
+    }
+
+    /** Status dot: lit green with a halo when DLSS works. */
+    private static void dot(DrawContext c, float x, float y, boolean on) {
+        if (on) glow(c, x, y, 3.5f, 3.5f, 1.75f, ACCENT, 1.6f);
+        rr(c, x, y, 3.5f, 3.5f, 1.75f, on ? ACCENT_HI : FAINT, on ? ACCENT : FAINT);
     }
 
     private static int[] origin(MinecraftClient mc, int w, int h) {

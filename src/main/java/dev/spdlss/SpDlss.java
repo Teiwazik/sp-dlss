@@ -164,7 +164,7 @@ public final class SpDlss implements ClientModInitializer {
             } else {
                 reset = runMotion(id.getGlId(), rw, rh, (float) Config.handDistance);
             }
-            if (dumpFramesLeft > 0) dumpInputs(rw, rh);
+            if (dumpFramesLeft > 0) { dumpInputs(rw, rh); dumpRaw("rawdepth", id.getGlId(), rw, rh, true); if (motionFrame == frameCounter && opaqueFrame == frameCounter) dumpRaw("opaquedepth", opaqueDepthTex, rw, rh, true); maskDumpLeft = 1; }
 
             long now = System.nanoTime();
             float dtMs = lastEvalNanos == 0 ? 16.6f : Math.min(250f, (now - lastEvalNanos) / 1e6f);
@@ -186,7 +186,12 @@ public final class SpDlss implements ClientModInitializer {
             }
 
             // hand-only depth is there when depth/motion were captured before vanilla's hand depth clear
-            if (FrameGen.presenting()) FrameGen.handDepth(motionFrame == frameCounter ? id.getGlId() : 0);
+            // (Iris: the hand is already in the world depth, compressed; vanilla: the hand-only depth after the clear)
+            if (FrameGen.presenting()) {
+                boolean early = motionFrame == frameCounter;
+                if (early && pass.handMax > 0f) FrameGen.handDepth(tex[1], IRIS_HAND_MAX);
+                else FrameGen.handDepth(early ? id.getGlId() : 0, 0.99999f);
+            }
             if (FrameGen.presenting())
                 FrameGen.afterUpscale(oc.getGlId(), tex[1], tex[2], ow, oh, rw, rh, curProj, curView, prevProj, prevView,
                         camX, camY, camZ, prevCamX, prevCamY, prevCamZ,
@@ -216,7 +221,28 @@ public final class SpDlss implements ClientModInitializer {
     private static boolean earlyLogged;
     private static boolean motionReset;
 
+    /** Iris draws the first-person hand into the world depth, scaled by MC_HAND_DEPTH (0.125): window depth 0.5..0.5625. */
+    static final float IRIS_HAND_MAX = 0.5626f;
+    private static Object irisApi;
+    private static java.lang.reflect.Method irisInUse;
+    private static boolean irisChecked;
+
+    /** True while an Iris shader pack renders the world. */
+    static boolean irisShaders() {
+        if (!irisChecked) {
+            irisChecked = true;
+            try {
+                Class<?> c = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
+                irisApi = c.getMethod("getInstance").invoke(null);
+                irisInUse = c.getMethod("isShaderPackInUse");
+            } catch (Throwable t) { irisApi = null; }
+        }
+        if (irisApi == null) return false;
+        try { return (Boolean) irisInUse.invoke(irisApi); } catch (Throwable t) { return false; }
+    }
+
     private static boolean runMotion(int depthTex, int rw, int rh, float handDist) {
+        pass.handMax = irisShaders() ? IRIS_HAND_MAX : 0f;
         boolean reset = needReset || !havePrev || !haveCur || frameCounter - lastUpscaleFrame > 2;
         if (havePrev && haveCur) {
             double dx = camX - prevCamX, dy = camY - prevCamY, dz = camZ - prevCamZ;
@@ -398,6 +424,35 @@ public final class SpDlss implements ClientModInitializer {
         dumpDir = dir;
         dumpSeq = 0;
         dumpFramesLeft = frames;
+    }
+
+    static volatile int maskDumpLeft;
+
+    /** Diagnostic: raw GL texture to a file (depth as r32f, else r8). */
+    public static void dumpRaw(String name, int glTex, int w, int h, boolean depth) {
+        if (glTex == 0 || dumpDir == null) return;
+        java.nio.ByteBuffer b = org.lwjgl.system.MemoryUtil.memAlloc(w * h * 4);
+        try {
+            int prevPack = GL43C.glGetInteger(GL43C.GL_PACK_ALIGNMENT);
+            int prevBuf = GL43C.glGetInteger(GL43C.GL_PIXEL_PACK_BUFFER_BINDING);
+            int prevTex = GL43C.glGetInteger(GL43C.GL_TEXTURE_BINDING_2D);
+            GL43C.glBindBuffer(GL43C.GL_PIXEL_PACK_BUFFER, 0);
+            GL43C.glPixelStorei(GL43C.GL_PACK_ALIGNMENT, 1);
+            GL43C.glBindTexture(GL43C.GL_TEXTURE_2D, glTex);
+            if (depth) GL43C.glGetTexImage(GL43C.GL_TEXTURE_2D, 0, GL43C.GL_DEPTH_COMPONENT, GL43C.GL_FLOAT, b);
+            else GL43C.glGetTexImage(GL43C.GL_TEXTURE_2D, 0, GL43C.GL_RED, GL43C.GL_UNSIGNED_BYTE, b);
+            GL43C.glBindTexture(GL43C.GL_TEXTURE_2D, prevTex);
+            GL43C.glPixelStorei(GL43C.GL_PACK_ALIGNMENT, prevPack);
+            GL43C.glBindBuffer(GL43C.GL_PIXEL_PACK_BUFFER, prevBuf);
+            byte[] arr = new byte[depth ? w * h * 4 : w * h];
+            b.get(arr);
+            Files.createDirectories(dumpDir);
+            Files.write(dumpDir.resolve(String.format("dump%02d_%dx%d.%s.%s", dumpSeq - 1, w, h, name, depth ? "r32f" : "r8")), arr);
+        } catch (Throwable t) {
+            LOG.warn("SP-DLSS raw dump failed", t);
+        } finally {
+            org.lwjgl.system.MemoryUtil.memFree(b);
+        }
     }
 
     private static void dumpInputs(int w, int h) {

@@ -4,6 +4,11 @@ A Fabric mod built on top of **RenderScale**. RenderScale renders the world (inc
 
 PureScale is not needed and is incompatible (`breaks` in `fabric.mod.json`): the mod has its own native bridge, its own DLSS runtime search and its own UI.
 
+## What's new in 2.1.1
+
+- **First-person hand with Iris shader packs.** Iris draws the hand into the world depth (compressed below 0.5625) instead of into the hand-only buffer the mod read before, so with shader packs the hand was missing from the frame-generation UI mask and got bogus motion vectors (a world point 10 cm from the camera), which smeared it while walking. The mod now finds the hand by that depth: it is masked for DLSS-G and has zero motion.
+- **New look for the F6 menu and the overlay:** dark tinted glass with a bright rim and soft sheen, NVIDIA-green lit controls (segmented pills, switches, sliders, buttons), anti-aliased rounded corners drawn in physical pixels from cached corner textures.
+
 ## What's new in 2.1
 
 - **DLSS Frame Generation (DLSS-G), 2x / 3x / 4x** ("Frame Gen" in the F6 menu, `frameGen`, `fgFrames`).

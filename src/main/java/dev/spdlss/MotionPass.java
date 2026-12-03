@@ -21,6 +21,7 @@ final class MotionPass {
             uniform vec2 uSize;
             uniform float uHandDist; // closer than this (blocks) = first-person hand: moves with the camera
             uniform bool uHandOnly;  // hand overlay: depth buffer holds only the hand; patch those pixels with zero motion
+            uniform float uHandMax;  // Iris shader packs draw the hand into world depth, compressed below this value
             layout(location = 0) out float oDepth;
             layout(location = 1) out vec2 oMotion;
             void main() {
@@ -38,7 +39,7 @@ final class MotionPass {
                 vec4 c = uB * w;
                 vec4 q = uC * w;
                 vec2 mv = (q.xy / q.w - c.xy / c.w) * 0.5;
-                if (any(isnan(mv)) || any(isinf(mv)) || length(w.xyz) < uHandDist) mv = vec2(0.0);
+                if (any(isnan(mv)) || any(isinf(mv)) || length(w.xyz) < uHandDist || d < uHandMax) mv = vec2(0.0);
                 oDepth = d;
                 oMotion = mv;
             }
@@ -46,7 +47,9 @@ final class MotionPass {
 
     private final GlStateSnapshot state = new GlStateSnapshot();
     private int program, vao, fbo;
-    private int locDepth, locA, locB, locC, locSize, locHand, locHandOnly;
+    private int locDepth, locA, locB, locC, locSize, locHand, locHandOnly, locHandMax;
+    /** Depth below this is the first-person hand (Iris), 0 = no such pixels. */
+    float handMax;
     private int boundDepthTarget = -1, boundMvTarget = -1;
 
     void setTargets(int depthTex, int mvTex) {
@@ -62,6 +65,7 @@ final class MotionPass {
         locC = GL33C.glGetUniformLocation(program, "uC");
         locSize = GL33C.glGetUniformLocation(program, "uSize");
         locHand = GL33C.glGetUniformLocation(program, "uHandDist");
+        locHandMax = GL33C.glGetUniformLocation(program, "uHandMax");
         locHandOnly = GL33C.glGetUniformLocation(program, "uHandOnly");
         vao = GL33C.glGenVertexArrays();
         fbo = GL33C.glGenFramebuffers();
@@ -103,6 +107,7 @@ final class MotionPass {
             }
             GL33C.glUniform2f(locSize, w, h);
             GL33C.glUniform1f(locHand, handDist);
+            GL33C.glUniform1f(locHandMax, handMax);
             GL33C.glBindVertexArray(vao);
             GL33C.glDrawArrays(GL33C.GL_TRIANGLES, 0, 3);
         } finally {

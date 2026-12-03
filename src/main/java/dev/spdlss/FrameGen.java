@@ -132,7 +132,8 @@ public final class FrameGen {
     private static final UiMaskPass uiMask = new UiMaskPass();
 
     /** Render-resolution depth texture holding only the first-person hand this frame (0 = not available). */
-    public static void handDepth(int tex) { handDepthTex = tex; }
+    public static void handDepth(int tex, float max) { handDepthTex = tex; handDepthMax = max; }
+    private static float handDepthMax = 0.99999f;
 
     /** Replaces glfwSwapBuffers. @return true when the frame was presented here (GL must not swap). */
     public static boolean swap(long window) {
@@ -164,7 +165,8 @@ public final class FrameGen {
                 s.restore();
             }
             boolean ui = Config.fgStableHud && tex.length > 4;
-            if (ui) uiMask.run(tex[0], tex[1], haveFrame ? handDepthTex : 0, tex[4], w, h);
+            if (ui) uiMask.run(tex[0], tex[1], haveFrame ? handDepthTex : 0, handDepthMax, tex[4], w, h);
+            if (ui && SpDlss.maskDumpLeft > 0) { SpDlss.maskDumpLeft = 0; SpDlss.dumpRaw("uimask", tex[4], w, h, false); }
             handDepthTex = 0;
             boolean inGame = mc.world != null && mc.currentScreen == null && haveFrame;
             int flags = (resetFlag || !haveFrame ? 1 : 0) | (mc.options.getEnableVsync().getValue() ? 2 : 0) | (ui ? 4 : 0);
