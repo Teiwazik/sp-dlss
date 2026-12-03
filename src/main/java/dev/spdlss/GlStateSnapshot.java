@@ -12,6 +12,8 @@ final class GlStateSnapshot {
     private final int[] colorMask = new int[4];
     private boolean depthTest, blend, scissor, cull, depthMask;
 
+
+
     void save() {
         drawFbo = GL33C.glGetInteger(GL33C.GL_DRAW_FRAMEBUFFER_BINDING);
         readFbo = GL33C.glGetInteger(GL33C.GL_READ_FRAMEBUFFER_BINDING);

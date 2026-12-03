@@ -7,6 +7,7 @@
   "authors": ["Claude"],
   "contributors": ["Interop approach inspired by BST DLSS (MIT)"],
   "license": "MIT",
+  "icon": "assets/spdlss/icon.png",
   "environment": "client",
   "entrypoints": {
     "client": ["dev.spdlss.SpDlss"],

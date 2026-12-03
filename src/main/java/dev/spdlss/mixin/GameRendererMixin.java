@@ -25,6 +25,13 @@ public class GameRendererMixin {
         SpDlss.beforeHandDepthClear();
     }
 
+    /** Liquid-glass backdrops go under the GUI: here the main framebuffer is current and holds the finished world. */
+    @Inject(method = "render", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/render/GuiRenderer;render(Lcom/mojang/blaze3d/buffers/GpuBufferSlice;)V"), require = 0)
+    private void spdlss$glass(RenderTickCounter tickCounter, boolean tick, CallbackInfo ci) {
+        dev.spdlss.GlassFx.flush();
+    }
+
     @Inject(method = "getBasicProjectionMatrix", at = @At("RETURN"), cancellable = true)
     private void spdlss$jitter(float fov, CallbackInfoReturnable<Matrix4f> cir) {
         Matrix4f m = cir.getReturnValue();

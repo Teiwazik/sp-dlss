@@ -25,7 +25,10 @@ public final class SpDlssScreen extends Screen {
     private final List<Row> rows = new ArrayList<>();
     private W pressed;
     private long lastNanos;
-    private float openAnim;
+    private final Spring open = new Spring();
+    private boolean closing;
+    private float sc = 1f;
+    private final Spring latShown = new Spring();
     private W hoverW;
     private long hoverSince;
 
@@ -37,6 +40,7 @@ public final class SpDlssScreen extends Screen {
     public SpDlssScreen(Screen parent) {
         super(Text.literal("SP-DLSS"));
         this.parent = parent;
+        open.snap(0f);
     }
 
     @Override
@@ -82,13 +86,13 @@ public final class SpDlssScreen extends Screen {
         y += rowH;
         add(L.t("Модель", "Model"), leftX, y, new Segmented<>(() -> Config.Model.values(), Config.Model::label, () -> Config.model,
                 m -> { Config.model = m; Config.preset = 0; SpDlss.settingsChanged(false); })
-                .optionTips(m -> List.of(Text.literal(m.fullName()), Text.literal(m.description()).withColor(DIM)))
+                .optionTips(m -> List.of(lit(m.fullName()), lit(m.description()).withColor(DIM)))
                 .activeWhen(() -> Config.enabled).at(leftX + cx, y, cw, ctrlH), () -> !Config.enabled);
         y += rowH;
         add(L.t("Пресет", "Preset"), leftX, y, new Segmented<>(SpDlssScreen::presetOptions,
                 p -> p == 0 ? L.t("Авто", "Auto") : Config.presetLetter(p), () -> Config.model.has(Config.preset) ? Config.preset : 0,
                 p -> { Config.preset = p; SpDlss.settingsChanged(false); })
-                .optionTips(p -> List.of(Text.literal(presetTitle(p)), Text.literal(presetHint(p)).withColor(DIM)))
+                .optionTips(p -> List.of(lit(presetTitle(p)), lit(presetHint(p)).withColor(DIM)))
                 .activeWhen(() -> Config.enabled && Config.model != Config.Model.AUTO).at(leftX + cx, y, cw, ctrlH),
                 () -> !Config.enabled || Config.model == Config.Model.AUTO);
         y += rowH;
@@ -112,13 +116,13 @@ public final class SpDlssScreen extends Screen {
         add("Reflex", rightX, y, new Segmented<>(() -> Config.Reflex.values(), Config.Reflex::label, () -> Config.reflex,
                 r -> { Config.reflex = r; Config.save(); })
                 .optionTips(r -> switch (r) {
-                    case OFF -> List.of(Text.literal(L.t("Выключено", "Off")), Text.literal(L.t("Кадры копятся в очереди драйвера.", "Frames queue up in the driver.")).withColor(DIM));
-                    case ON -> List.of(Text.literal(L.t("Низкая задержка", "Low latency")),
-                            Text.literal(L.t("Игра начинает кадр «точно вовремя»: очередь пустая,", "Frames start just in time: empty queue,")).withColor(DIM),
-                            Text.literal(L.t("FPS почти не меняется. Рекомендуется.", "FPS almost unchanged. Recommended.")).withColor(DIM));
-                    case ULTRA -> List.of(Text.literal(L.t("Минимальная задержка", "Minimum latency")),
-                            Text.literal(L.t("Ждёт полного окончания прошлого кадра.", "Waits for the previous frame to finish.")).withColor(DIM),
-                            Text.literal(L.t("Может снизить FPS на 5–15%.", "May cost 5–15% FPS.")).withColor(DIM));
+                    case OFF -> List.of(lit(L.t("Выключено", "Off")), lit(L.t("Кадры копятся в очереди драйвера.", "Frames queue up in the driver.")).withColor(DIM));
+                    case ON -> List.of(lit(L.t("Низкая задержка", "Low latency")),
+                            lit(L.t("Игра начинает кадр «точно вовремя»: очередь пустая,", "Frames start just in time: empty queue,")).withColor(DIM),
+                            lit(L.t("FPS почти не меняется. Рекомендуется.", "FPS almost unchanged. Recommended.")).withColor(DIM));
+                    case ULTRA -> List.of(lit(L.t("Минимальная задержка", "Minimum latency")),
+                            lit(L.t("Ждёт полного окончания прошлого кадра.", "Waits for the previous frame to finish.")).withColor(DIM),
+                            lit(L.t("Может снизить FPS на 5–15%.", "May cost 5–15% FPS.")).withColor(DIM));
                 })
                 .at(rightX + cx, y, cw, ctrlH), null);
         y += rowH + 2;
@@ -160,13 +164,13 @@ public final class SpDlssScreen extends Screen {
                     Config.save();
                 })
                 .optionTips(v -> v == 0
-                        ? List.of(Text.literal(L.t("Генерация кадров выключена", "Frame generation off")))
-                        : List.of(Text.literal("DLSS Frame Generation " + (v + 1) + "x"),
-                        Text.literal(L.t("Нейросеть NVIDIA дорисовывает " + v + (v == 1 ? " кадр" : " кадра") + " между настоящими.",
+                        ? List.of(lit(L.t("Генерация кадров выключена", "Frame generation off")))
+                        : List.of(lit("DLSS Frame Generation " + (v + 1) + "x"),
+                        lit(L.t("Нейросеть NVIDIA дорисовывает " + v + (v == 1 ? " кадр" : " кадра") + " между настоящими.",
                                 "NVIDIA's network inserts " + v + " frame" + (v == 1 ? "" : "s") + " between real ones.")).withColor(DIM),
-                        Text.literal(L.t("Нужен включённый DLSS. Задержка ввода немного растёт.", "Needs DLSS on. Adds a little input latency.")).withColor(DIM),
-                        Text.literal(L.t("RTX 30 — через opendlssg. 3x/4x — если GPU позволяет.", "RTX 30 via opendlssg. 3x/4x if the GPU allows it.")).withColor(DIM),
-                        Text.literal(L.t("Если не заработало — перезапустите игру.", "If it does not start, restart the game.")).withColor(DIM)))
+                        lit(L.t("Нужен включённый DLSS. Задержка ввода немного растёт.", "Needs DLSS on. Adds a little input latency.")).withColor(DIM),
+                        lit(L.t("RTX 30 — через opendlssg. 3x/4x — если GPU позволяет.", "RTX 30 via opendlssg. 3x/4x if the GPU allows it.")).withColor(DIM),
+                        lit(L.t("Если не заработало — перезапустите игру.", "If it does not start, restart the game.")).withColor(DIM)))
                 .activeWhen(() -> Config.enabled).at(rightX + cx, y, cw, ctrlH), () -> !Config.enabled);
         fgStatusY = y + rowH;
 
@@ -175,7 +179,24 @@ public final class SpDlssScreen extends Screen {
         widgets.add(new Button(() -> L.t("Готово", "Done"), this::close, true).at(px + pw - 12 - 80, fy, 80, 16));
         widgets.add(new Button(() -> L.t("По умолчанию", "Defaults"), () -> { Config.resetDefaults(); SpDlss.settingsChanged(true); }, false)
                 .at(px + 12, fy, 92, 16));
+
+        // ---------------------------------------------------------- header: language
+        widgets.add(new Segmented<>(() -> new Config.Lang[]{Config.Lang.RU, Config.Lang.EN}, l -> l == Config.Lang.RU ? "RU" : "EN",
+                () -> L.ru() ? Config.Lang.RU : Config.Lang.EN,
+                l -> {
+                    // picking the game's own language goes back to "follow the game"
+                    Config.language = (l == Config.Lang.RU) == L.gameRu() ? Config.Lang.AUTO : l;
+                    Config.save();
+                    clearAndInit();
+                })
+                .tip(L.t("Язык меню и оверлея.", "Menu and overlay language."),
+                        L.t("Совпадает с языком игры — следует за ним.", "Matching the game language follows it."))
+                .at(langX(), py + 13, LANG_W, 14));
     }
+
+    private static final int LANG_W = 52;
+
+    private int langX() { return px + pw - 14 - LANG_W; }
 
     private void add(String label, int x, int y, W w, java.util.function.BooleanSupplier dim) {
         widgets.add(w);
@@ -215,51 +236,70 @@ public final class SpDlssScreen extends Screen {
     }
 
     @Override
-    public void render(DrawContext c, int mx, int my, float delta) {
+    public void render(DrawContext c, int mouseX, int mouseY, float delta) {
         long now = System.nanoTime();
         float dt = lastNanos == 0 ? 0.016f : Math.min(0.1f, (now - lastNanos) / 1e9f);
         lastNanos = now;
-        openAnim = approach(openAnim, 1f, dt, 14f);
+        // open: springs up from 94% with a hint of overshoot; close: a quick, damped shrink and fade
+        float t = open.step(closing ? 0f : 1f, dt, closing ? 0.24f : 0.42f, closing ? 1f : 0.78f);
+        if (closing && t < 0.03f) { finishClose(); return; }
+        float vis = Math.max(0f, Math.min(1f, t));
+        sc = 0.94f + 0.06f * t;
+        float cx = px + pw / 2f, cy = py + ph / 2f;
+        double mxd = cx + (mouseX - cx) / sc, myd = cy + (mouseY - cy) / sc;
+        int mx = (int) Math.floor(mxd), my = (int) Math.floor(myd);
 
         // soft shade, darker at the bottom; the world stays sharp behind the glass
-        c.fillGradient(0, 0, width, height, 0x28000000, 0x68000000);
-        int a = Math.round(openAnim * 255);
-        if (a < 8) return;
-        int slide = Math.round((1f - openAnim) * 10);
+        boolean refr = liquid();
+        if (refr) dev.spdlss.GlassFx.dimBackdrop(0.38f * vis);
+        else c.fillGradient(0, 0, width, height, alpha(0x28000000, vis), alpha(0x68000000, vis));
+        Ui.opacity = vis;
         var m = c.getMatrices();
         m.pushMatrix();
-        m.translate(0, slide);
+        m.translate(cx, cy);
+        m.scale(sc, sc);
+        m.translate(-cx, -cy);
 
         // main glass panel
         float R = 12f;
-        shadow(c, px, py, pw, ph, R);
-        glass(c, px, py, pw, ph, R, PANEL_TOP, PANEL_BOT, 0f);
-        rr(c, px + 0.5f, py + 0.5f, pw - 1f, 46f, R - 0.5f, 0x10FFFFFF, 0x00FFFFFF);
-        fadeLine(c, px + pw * 0.2f, py, pw * 0.6f, ACCENT_HI);
-        drawHeader(c);
-
-        // section cards
         int cardTop = bodyY - 4, cardBot = py + ph - 34;
-        for (int sx : new int[]{leftX, rightX}) glass(c, sx - 8, cardTop, colW + 16, cardBot - cardTop, 8f, CARD_TOP, CARD_BOT, 0.5f);
+        if (refr) {
+            R = 16f;
+            lens(c, px, py, pw, ph, R, panelGlass());
+            for (int sx : new int[]{leftX, rightX}) lens(c, sx - 8, cardTop, colW + 16, cardBot - cardTop, 10f, cardGlass());
+            drawHeader(c);
+        } else {
+            shadow(c, px, py, pw, ph, R);
+            glass(c, px, py, pw, ph, R, PANEL_TOP, PANEL_BOT, 0f);
+            rr(c, px + 0.5f, py + 0.5f, pw - 1f, 46f, R - 0.5f, 0x10FFFFFF, 0x00FFFFFF);
+            fadeLine(c, px + pw * 0.2f, py, pw * 0.6f, ACCENT_HI);
+            drawHeader(c);
+            // section cards
+            for (int sx : new int[]{leftX, rightX}) glass(c, sx - 8, cardTop, colW + 16, cardBot - cardTop, 8f, CARD_TOP, CARD_BOT, 0.5f);
+        }
         sectionTitle(c, L.t("ИЗОБРАЖЕНИЕ", "IMAGE"), leftX, bodyY + 2);
         sectionTitle(c, L.t("ЗАДЕРЖКА И ОТОБРАЖЕНИЕ", "LATENCY & DISPLAY"), rightX, bodyY + 2);
 
-        for (Row r : rows) text(c, r.label(), r.x(), r.y() + 4, r.dim().getAsBoolean() ? FAINT : DIM);
-        for (W w : widgets) { w.tick(mx, my - slide, dt); w.render(c, mx, my - slide, dt); }
+        for (Row r : rows) textMid(c, r.label(), r.x(), r.y() + r.w().h / 2f, r.dim().getAsBoolean() ? FAINT : DIM);
+        for (W w : widgets) { w.tick(mxd, myd, dt); w.render(c, mx, my, dt); }
         drawImageInfo(c);
-        drawLatencyCard(c);
+        drawLatencyCard(c, dt);
         drawFooterInfo(c);
         m.popMatrix();
+        Ui.opacity = 1f;
 
-        // tooltip after a short hover
+        // tooltip after a short hover (not while the panel is still moving)
         W h = null;
-        for (W w : widgets) if (w.over(mx, my - slide)) h = w;
+        for (W w : widgets) if (w.over(mxd, myd)) h = w;
         if (h != hoverW) { hoverW = h; hoverSince = now; }
-        if (h != null && pressed == null && now - hoverSince > 350_000_000L) {
-            List<Text> tip = h instanceof Segmented<?> s ? s.hoverTip(mx, my - slide) : h.tooltip != null ? h.tooltip.get() : null;
-            if (tip != null && !tip.isEmpty()) c.drawTooltip(textRenderer, tip, mx, my);
+        if (h != null && pressed == null && !closing && vis > 0.98f && now - hoverSince > 350_000_000L) {
+            List<Text> tip = h instanceof Segmented<?> s ? s.hoverTip(mxd, myd) : h.tooltip != null ? h.tooltip.get() : null;
+            if (tip != null && !tip.isEmpty()) c.drawTooltip(textRenderer, tip, mouseX, mouseY);
         }
     }
+
+    private double toPanelX(double x) { float cx = px + pw / 2f; return cx + (x - cx) / sc; }
+    private double toPanelY(double y) { float cy = py + ph / 2f; return cy + (y - cy) / sc; }
 
     private void sectionTitle(DrawContext c, String s, int x, int y) {
         rr(c, x, y + 1.25f, 2f, 4.5f, 1f, ACCENT_HI, ACCENT_LO);
@@ -268,12 +308,12 @@ public final class SpDlssScreen extends Screen {
 
     private void drawHeader(DrawContext c) {
         int hx = px + 14, hy = py + 11;
-        // badge: lit green glass tile
-        litGlass(c, hx, hy - 2, 22, 22, 6f, 0.9f);
-        textCentered(c, "SP", hx + 11, hy + 5, ON_ACCENT);
+        // badge: the SP-DLSS icon with a soft green halo
+        glow(c, hx + 2, hy, 18, 18, 6f, ACCENT, 2.5f);
+        icon(c, hx, hy - 2, 22);
         int tx = hx + 29;
         text(c, "SP-DLSS", tx, hy, TEXT);
-        small(c, "v" + SpDlss.VERSION, tx + textRenderer.getWidth("SP-DLSS") + 5, hy + 1.5f, FAINT, 0.75f);
+        small(c, "v" + SpDlss.VERSION, tx + width("SP-DLSS") + 5, hy + 1.5f, FAINT, 0.75f);
         String gpu = SpDlss.gpuName.equals("?") ? "NVIDIA" : SpDlss.gpuName;
         String ver = SpDlss.dlssVersion.equals("?") || SpDlss.dlssVersion.equals("-") ? "" : "  ·  DLSS " + SpDlss.dlssVersion + "  ·  " + sourceName(SpDlss.dlssSource);
 
@@ -282,14 +322,14 @@ public final class SpDlssScreen extends Screen {
         else if (SpDlss.isActive()) { state = L.t("DLSS работает", "DLSS active"); col = ACCENT_HI; }
         else if (SpDlss.initAttempted() && !SpDlss.isAvailable()) { state = L.t("недоступен", "unavailable"); col = BAD; }
         else { state = L.t("ожидание кадра", "waiting"); col = WARN; }
-        int sw = textRenderer.getWidth(state) + 20;
-        int sx = px + pw - 14 - sw, sy = hy - 1;
+        int sw = width(state) + 20;
+        int sx = langX() - 6 - sw, sy = hy + 1;      // centred on the icon, like the language switch
         glass(c, sx, sy, sw, 16, 8f, alpha(col, 0.16f), alpha(col, 0.06f), 0.5f);
         glow(c, sx + 7, sy + 6, 4, 4, 2f, col, 1.8f);
         rr(c, sx + 7, sy + 6, 4, 4, 2f, col, col);
-        text(c, state, sx + 14, sy + 4, col);
+        textMid(c, state, sx + 14, sy + 8, col);
 
-        small(c, ellipsize(gpu + ver, (int) ((sx - tx - 8) / 0.75f)), tx, hy + 12, DIM, 0.75f);
+        small(c, ellipsizeSmall(gpu + ver, sx - tx - 8, 0.75f), tx, hy + 12, DIM, 0.75f);
     }
 
     private static String sourceName(String s) {
@@ -321,48 +361,52 @@ public final class SpDlssScreen extends Screen {
         int act = SpDlss.activePreset;
         String model = Config.model.fullName();
         String p = L.t("пресет ", "preset ") + (act > 0 ? Config.presetLetter(act) : Config.presetLetter(req));
-        small(c, ellipsize(model + "  ·  " + p, (int) (colW / 0.75f)), leftX, y, DIM, 0.75f);
+        small(c, ellipsizeSmall(model + "  ·  " + p, colW, 0.75f), leftX, y, DIM, 0.75f);
         y += 9;
         String note;
         int noteCol = FAINT;
         if (!SpDlss.presetNote.isEmpty()) { note = SpDlss.presetNote + L.t(" — DLSS выбрал ", " — DLSS chose ") + Config.presetLetter(act); noteCol = WARN; }
         else if (act > 0 && req > 0 && act != req) { note = L.t("драйвер заменил пресет на ", "driver overrides preset to ") + Config.presetLetter(act); noteCol = WARN; }
         else if (SpDlss.isActive()) note = String.format(Locale.ROOT, L.t("DLSS: %.2f мс CPU на кадр", "DLSS: %.2f ms CPU per frame"), SpDlss.evalMsAvg);
-        else if (SpDlss.initAttempted() && !SpDlss.isAvailable()) { note = ellipsize(SpDlss.status, (int) (colW / 0.75f)); noteCol = BAD; }
+        else if (SpDlss.initAttempted() && !SpDlss.isAvailable()) { note = ellipsizeSmall(SpDlss.status, colW, 0.75f); noteCol = BAD; }
         else note = "";
-        small(c, ellipsize(note, (int) (colW / 0.75f)), leftX, y, noteCol, 0.75f);
+        small(c, ellipsizeSmall(note, colW, 0.75f), leftX, y, noteCol, 0.75f);
         y += 9;
         String sh; int shCol = FAINT;
         if (dev.spdlss.ShaderTweaks.pending()) { sh = L.t("шейдер перезагружается…", "reloading shader pack…"); shCol = WARN; }
         else if (!dev.spdlss.ShaderTweaks.changed().isEmpty()) sh = L.t("в шейдере выкл.: ", "off in shader: ") + String.join(", ", dev.spdlss.ShaderTweaks.changed());
         else sh = "";
-        small(c, ellipsize(sh, (int) (colW / 0.75f)), leftX, y, shCol, 0.75f);
+        small(c, ellipsizeSmall(sh, colW, 0.75f), leftX, y, shCol, 0.75f);
     }
 
-    private void drawLatencyCard(DrawContext c) {
-        rr(c, cardX, cardY, cardW, cardH, 7f, WELL, 0x28000000);
-        ring(c, cardX, cardY, cardW, cardH, 7f, 0x0CFFFFFF, 0x26FFFFFF);
+    private void drawLatencyCard(DrawContext c, float dt) {
+        if (liquid()) lens(c, cardX, cardY, cardW, cardH, 9f, wellGlass().level(dev.spdlss.GlassFx.LEVEL_CONTROL));
+        else {
+            rr(c, cardX, cardY, cardW, cardH, 7f, WELL, 0x28000000);
+            ring(c, cardX, cardY, cardW, cardH, 7f, 0x0CFFFFFF, 0x26FFFFFF);
+        }
         boolean ok = LowLatency.isWorking();
-        String big = ok ? String.format(Locale.ROOT, "%.1f", LowLatency.latencyMs) : "—";
-        var m = c.getMatrices();
-        m.pushMatrix();
-        m.translate(cardX + 7, cardY + 7);
-        m.scale(2f, 2f);
-        c.drawText(textRenderer, big, 0, 0, ok ? latencyColor(LowLatency.latencyMs) : DIM, false);
-        m.popMatrix();
-        int bw = textRenderer.getWidth(big) * 2;
-        text(c, L.t("мс", "ms"), cardX + 9 + bw, cardY + 14, DIM);
-        small(c, L.t("ввод → кадр готов", "input → frame done"), cardX + 7, cardY + 27, DIM, 0.75f);
+        float shownMs = ok ? latShown.step((float) LowLatency.latencyMs, dt, 0.5f, 1f) : 0f;   // the number glides instead of jumping
+        String big = ok ? String.format(Locale.ROOT, "%.1f", shownMs) : "—";
+        big(c, big, cardX + 8, cardY + 7, ok ? latencyColor(LowLatency.latencyMs) : DIM);
+        int bw = bigWidth(big);
+        text(c, L.t("мс", "ms"), cardX + 11 + bw, cardY + 14, DIM);
+        small(c, L.t("ввод → кадр готов", "input → frame ready"), cardX + 8, cardY + 28, DIM, 0.75f);
         fadeLine(c, cardX + 6, cardY + cardH - 15, cardW - 12, 0x30FFFFFF);
-        String sub = ok ? String.format(Locale.ROOT, L.t("p95 %.1f мс  ·  %d FPS  ·  GPU %.1f мс  ·  ожидание %.1f", "p95 %.1f ms  ·  %d FPS  ·  GPU %.1f ms  ·  wait %.1f"),
-                LowLatency.latencyP95Ms, client.getCurrentFps(), LowLatency.gpuMs, LowLatency.sleepMs) : L.t("нет данных", "no data");
-        small(c, ellipsize(sub, (int) ((cardW - 14) / 0.7f)), cardX + 7, cardY + cardH - 10, FAINT, 0.7f);
+        String sub;
+        if (!ok) sub = L.t("нет данных", "no data");
+        else {
+            sub = String.format(Locale.ROOT, L.t("p95 %.1f мс   %d FPS   GPU %.1f мс", "p95 %.1f ms   %d FPS   GPU %.1f ms"),
+                    LowLatency.latencyP95Ms, client.getCurrentFps(), LowLatency.gpuMs);
+            if (LowLatency.sleepMs > 0.05) sub += String.format(Locale.ROOT, L.t("   ожидание %.1f", "   wait %.1f"), LowLatency.sleepMs);
+        }
+        small(c, ellipsizeSmall(sub, cardW - 16, 0.7f), cardX + 8, cardY + cardH - 10, FAINT, 0.7f);
 
         // graph (right part of the card)
-        int gx = cardX + Math.max(cardW / 2, 78), gy = cardY + 6, gw = cardW - (gx - cardX) - 6, gh = cardH - 24;
+        int gx = cardX + Math.max(cardW / 2, 78), gy = cardY + 13, gw = cardW - (gx - cardX) - 8, gh = cardH - 30;
         if (gw < 30) return;
-        c.fill(gx, gy + gh, gx + gw, gy + gh + 1, LINE);
-        for (int k = 1; k < 4; k++) c.fill(gx, gy + gh * k / 4, gx + gw, gy + gh * k / 4 + 1, 0x08FFFFFF);
+        c.fill(gx, gy + gh, gx + gw, gy + gh + 1, ga(LINE));
+        for (int k = 1; k < 4; k++) c.fill(gx, gy + gh * k / 4, gx + gw, gy + gh * k / 4 + 1, ga(0x08FFFFFF));
         float max = 10f;
         float[] lat = LowLatency.histLatency, fr = LowLatency.histFrame;
         int n = lat.length, pos = LowLatency.histPos;
@@ -375,15 +419,16 @@ public final class SpDlssScreen extends Screen {
             int x = gx + gw - samples + i;
             if (f > 0) {
                 int fh = Math.min(gh, Math.round(f / max * gh));
-                c.fill(x, gy + gh - fh, x + 1, gy + gh - fh + 1, 0x804FA3FF);
+                c.fill(x, gy + gh - fh, x + 1, gy + gh - fh + 1, ga(0x804FA3FF));
             }
             if (l > 0) {
                 int lh = Math.min(gh, Math.round(l / max * gh));
-                c.fillGradient(x, gy + gh - lh, x + 1, gy + gh, 0x5076B900, 0x0476B900);
-                c.fill(x, gy + gh - lh, x + 1, gy + gh - lh + 1, ACCENT_HI);
+                c.fillGradient(x, gy + gh - lh, x + 1, gy + gh, ga(0x5076B900), ga(0x0476B900));
+                c.fill(x, gy + gh - lh, x + 1, gy + gh - lh + 1, ga(ACCENT_HI));
             }
         }
-        small(c, Math.round(max) + L.t(" мс", " ms"), gx + 1, gy, FAINT, 0.6f);
+        String scaleLabel = Math.round(max) + L.t(" мс", " ms");
+        small(c, scaleLabel, gx + gw - smallWidth(scaleLabel, 0.6f), cardY + 4, FAINT, 0.6f);
     }
 
     private static int latencyColor(double ms) {
@@ -405,7 +450,7 @@ public final class SpDlssScreen extends Screen {
         } else if (dev.spdlss.FrameGen.initFailed()) { s = dev.spdlss.FrameGen.status; col = BAD; }
         else if (!SpDlss.isActive()) s = L.t("генерация ждёт DLSS", "frame gen waits for DLSS");
         else s = dev.spdlss.FrameGen.status;
-        small(c, ellipsize(s, (int) (colW / 0.75f)), rightX, fgStatusY, col, 0.75f);
+        small(c, ellipsizeSmall(s, colW, 0.75f), rightX, fgStatusY, col, 0.75f);
     }
 
     private void drawFooterInfo(DrawContext c) {
@@ -413,34 +458,51 @@ public final class SpDlssScreen extends Screen {
         String hint = L.t("F6 — меню · F7 — вкл/выкл · F8 — режим", "F6 menu · F7 on/off · F8 mode");
         float s = 0.75f;
         int w = smallWidth(hint, s);
-        small(c, hint, px + pw / 2 - w / 2, py + ph - 20, FAINT, s);
+        smallMid(c, hint, px + pw / 2f - w / 2f, py + ph - 18, FAINT, s);
     }
 
     // ================================================================== input
     @Override
     public boolean mouseClicked(Click click, boolean doubled) {
+        if (closing) return true;
         if (click.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return super.mouseClicked(click, doubled);
+        double x = toPanelX(click.x()), y = toPanelY(click.y());
         for (W w : widgets) {
-            if (w.over(click.x(), click.y()) && w.mouseDown(click.x(), click.y())) { pressed = w; return true; }
+            if (w.over(x, y) && w.mouseDown(x, y)) { pressed = w; w.down = true; return true; }
         }
         return super.mouseClicked(click, doubled);
     }
 
     @Override
     public boolean mouseDragged(Click click, double dx, double dy) {
-        if (pressed != null) { pressed.mouseDrag(click.x(), click.y()); return true; }
+        if (pressed != null) {
+            double x = toPanelX(click.x()), y = toPanelY(click.y());
+            pressed.down = pressed.over(x, y) || pressed instanceof Slider;
+            pressed.mouseDrag(x, y);
+            return true;
+        }
         return super.mouseDragged(click, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(Click click) {
-        if (pressed != null) { pressed.mouseUp(); pressed = null; return true; }
+        if (pressed != null) {
+            W w = pressed;
+            pressed = null;
+            w.down = false;
+            // like iOS: letting go outside the control cancels the tap
+            w.upInside = w.over(toPanelX(click.x()), toPanelY(click.y()));
+            w.mouseUp();
+            return true;
+        }
         return super.mouseReleased(click);
     }
 
     @Override
     public boolean mouseScrolled(double mx, double my, double h, double v) {
-        for (W w : widgets) if (w.over(mx, my) && w.scroll(mx, my, v)) return true;
+        if (closing) return true;
+        double x = toPanelX(mx), y = toPanelY(my);
+        for (W w : widgets) if (w.over(x, y) && w.scroll(x, y, v)) return true;
         return super.mouseScrolled(mx, my, h, v);
     }
 
@@ -453,9 +515,17 @@ public final class SpDlssScreen extends Screen {
     @Override
     public boolean shouldPause() { return false; }
 
+    /** Starts the closing animation; the screen is left once it has played. */
     @Override
     public void close() {
+        if (closing) return;
+        closing = true;
+        pressed = null;
         Config.save();
+    }
+
+    private void finishClose() {
+        Ui.opacity = 1f;
         client.setScreen(parent);
     }
 }

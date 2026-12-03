@@ -1,8 +1,16 @@
-# SP-DLSS 2.1 — DLSS + Frame Generation for Minecraft 1.21.11 + Iris shaders
+# SP-DLSS 2.1.2 — DLSS + Frame Generation for Minecraft 1.21.11 + Iris shaders
 
 A Fabric mod built on top of **RenderScale**. RenderScale renders the world (including Iris/Complementary shaders) at a reduced resolution. SP-DLSS replaces its upscaler with **NVIDIA DLSS Super Resolution**, adds **DLSS Frame Generation** (also on RTX 20/30 through opendlssg) and a low-latency mode in the spirit of NVIDIA Reflex.
 
 PureScale is not needed and is incompatible (`breaks` in `fabric.mod.json`): the mod has its own native bridge, its own DLSS runtime search and its own UI.
+
+## What's new in 2.1.2
+
+- **Liquid-glass menu and overlay.** Every panel, card and control is now refracting glass, drawn by a shader pass right before the GUI. Curved rims bend and magnify the world behind them with a slight chromatic split. The panel is frosted, a specular highlight runs along the edges, and soft shadows sit under each piece. Layers refract each other (world → panel → cards → controls → droplets). Behind the menu the world is darkened, and bright backdrops are dimmed more so text stays readable. Set `glassRefraction=false` for the flat look.
+- **Liquid controls.** Selected options are green glass droplets that flow between slots. Switch and slider knobs are white droplets that stretch and turn into a clear magnifying lens while held.
+- **Spring animations** for opening and closing the menu, switches, segmented pills, selectors, sliders, buttons, the latency number and the overlay size.
+- **Russian and English UI** with a RU/EN switch in the menu header (`language`: AUTO follows the game language).
+- **Inter font** for the menu and overlay (`uiFont`), text aligned to the physical pixel grid, and a new mod icon.
 
 ## What's new in 2.1.1
 
@@ -69,6 +77,9 @@ PureScale is not needed and is incompatible (`breaks` in `fabric.mod.json`): the
 | `fgStableHud` | HUD and hand are not warped by frame generation | on |
 | `particleMotion` | motion vectors for particles | on |
 | `opaqueDepthMotion` | motion vectors from depth without glass/water | on |
+| `glassRefraction` | liquid-glass menu and overlay (refraction, frost, highlights) | on |
+| `language` | AUTO, RU, EN | AUTO |
+| `uiFont` | Inter font in the menu and overlay | on |
 
 ## How it works
 
@@ -113,6 +124,7 @@ Minecraft 1.21.11, Fabric Loader 0.16+, Fabric API, RenderScale 1.4.0-alpha.4+, 
 - Most of the code and documentation in this project was generated with an AI assistant (Claude, Anthropic), then reviewed and tested in game.
 - Frame generation uses [NVIDIA Streamline](https://github.com/NVIDIA-RTX/Streamline) (MIT). Its production binaries (`sl.*.dll`, `nvngx_dlssg.dll`) are redistributed unmodified, as the Streamline SDK intends, and are checked for NVIDIA's signature before loading. DLSS Super Resolution itself is still taken from the installed NVIDIA driver.
 - [opendlssg](https://github.com/rodjunger/opendlssgenabler) by rodjunger (GPL-3.0) enables DLSS-G on RTX 20/30; its source, patch and build script are in `third_party/opendlssg`. Enabling frame generation on GPUs NVIDIA does not support is unofficial: use it at your own risk.
+- The menu font is [Inter](https://rsms.me/inter/) by Rasmus Andersson (SIL Open Font License 1.1, `assets/spdlss/font/OFL.txt`).
 - NVIDIA, DLSS, Reflex and Streamline are trademarks of NVIDIA Corporation. The project is not affiliated with NVIDIA.
 
 License: the SP-DLSS source code is MIT (`LICENSE`). Release jars also contain `odg_spdlss.dll` (GPL-3.0), so a release jar as a whole is distributed under the GPL-3.0; see `src/main/resources/natives/fg/NOTICE.txt`.

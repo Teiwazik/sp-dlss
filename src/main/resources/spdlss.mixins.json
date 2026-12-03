@@ -13,7 +13,8 @@
     "WindowMixin",
     "FpsDebugHudEntryMixin",
     "ParticleAccessor",
-    "BillboardParticleMixin"
+    "BillboardParticleMixin",
+    "DrawContextAccessor"
   ],
   "injectors": { "defaultRequire": 1 }
 }

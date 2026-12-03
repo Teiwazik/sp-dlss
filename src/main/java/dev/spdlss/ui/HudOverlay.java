@@ -13,16 +13,33 @@ import java.util.Locale;
 
 import static dev.spdlss.ui.Ui.*;
 
+import dev.spdlss.ui.Ui.Spring;
+
 /** Optional on-screen readout (top-left). */
 public final class HudOverlay {
     private HudOverlay() {}
 
+    // size and fade animations: the capsule glides to new widths instead of snapping, and fades in when shown
+    private static final Spring aw = new Spring(), ah = new Spring(), appear = new Spring();
+    private static long lastNanos;
+    private static Config.Hud lastMode;
+
+    /** Animated size for this frame; starts a fade-in after the overlay was hidden or switched. */
+    private static float[] animate(Config.Hud mode, int w, int h) {
+        long now = System.nanoTime();
+        float dt = lastNanos == 0 ? 0.016f : Math.min(0.1f, (now - lastNanos) / 1e9f);
+        if (lastNanos == 0 || now - lastNanos > 300_000_000L || mode != lastMode) { appear.snap(0f); aw.snap(w); ah.snap(h); }
+        lastNanos = now;
+        lastMode = mode;
+        float a = Math.max(0f, Math.min(1f, appear.step(1f, dt, 0.4f, 1f)));
+        return new float[]{aw.step(w, dt, 0.32f, 0.9f), ah.step(h, dt, 0.32f, 0.9f), a};
+    }
+
     public static void render(DrawContext c) {
         Config.Hud mode = Config.hud;
-        if (mode == Config.Hud.OFF) return;
         MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.options.hudHidden || mc.currentScreen instanceof SpDlssScreen) return;
-        if (mc.getDebugHud() != null && mc.getDebugHud().shouldShowDebugHud()) return;
+        if (!visible(mc)) return;
+        dev.spdlss.GlassFx.beginHud();
 
         boolean active = SpDlss.isActive();
         int fps = mc.getCurrentFps();
@@ -39,11 +56,16 @@ public final class HudOverlay {
             String s = gen
                     ? dlss + "  " + outFps + " FPS  " + String.format(Locale.ROOT, "(DLSS-G %.1fx, %s %d)", mult, L.t("рендер", "rendered"), fps) + "  " + lat
                     : dlss + "  " + fps + " FPS  " + lat;
-            int w = tr().getWidth(s) + 18, h = 15;
-            int[] o = origin(mc, w, h);
-            glass(c, o[0], o[1], w, h, h / 2f, 0xB0121814, 0xC8070A08, 0.6f);
-            dot(c, o[0] + 6, o[1] + 5.5f, active);
-            text(c, s, o[0] + 12, o[1] + 4, TEXT);
+            float[] an = animate(mode, width(s) + 18, 15);
+            float w = an[0], h = an[1];
+            int[] o = origin(mc, Math.round(w), Math.round(h));
+            boolean refr = dev.spdlss.GlassFx.enabled();
+            if (refr) lens(c, o[0], o[1], w, h, h / 2f, hudGlass().opacity(an[2]), true);
+            Ui.opacity = an[2];
+            if (!refr) glass(c, o[0], o[1], w, h, h / 2f, 0xB0121814, 0xC8070A08, 0.6f);
+            dot(c, o[0] + 6, o[1] + h / 2f - 1.75f, active);
+            textMid(c, s, o[0] + 12, o[1] + h / 2f, TEXT);
+            Ui.opacity = 1f;
             return;
         }
 
@@ -68,17 +90,21 @@ public final class HudOverlay {
         lines.add(new String[]{"Reflex", Config.reflex.label() + (LowLatency.sleepMs > 0.05 ? String.format(Locale.ROOT, "  (%s %.1f)", L.t("ожид.", "wait"), LowLatency.sleepMs) : "")});
 
         int lw = 0, vw = 0;
-        for (String[] l : lines) { lw = Math.max(lw, tr().getWidth(l[0])); vw = Math.max(vw, tr().getWidth(l[1])); }
-        int w = lw + vw + 24, h = lines.size() * 10 + 13;
-        int[] o = origin(mc, w, h);
-        glass(c, o[0], o[1], w, h, 7f, 0xB0121814, 0xC8070A08, 0.5f);
+        for (String[] l : lines) { lw = Math.max(lw, width(l[0])); vw = Math.max(vw, width(l[1])); }
+        float[] an = animate(mode, lw + vw + 24, lines.size() * 10 + 13);
+        float w = an[0], h = an[1];
+        int[] o = origin(mc, Math.round(w), Math.round(h));
+        boolean refr = dev.spdlss.GlassFx.enabled();
+        if (refr) lens(c, o[0], o[1], w, h, 9f, hudGlass().opacity(an[2]), true);
+        Ui.opacity = an[2];
+        if (!refr) glass(c, o[0], o[1], w, h, 7f, 0xB0121814, 0xC8070A08, 0.5f);
         int y = o[1] + 5;
         for (int i = 0; i < lines.size(); i++) {
             String[] l = lines.get(i);
             if (i == 0) {
-                dot(c, o[0] + 7, y + 2.5f, active);
+                dot(c, o[0] + 7, y + capMid() - 1.75f, active);
                 text(c, l[0], o[0] + 13, y, TEXT);
-                textRight(c, l[1], o[0] + w - 8, y, active ? ACCENT_HI : DIM);
+                textRight(c, l[1], Math.round(o[0] + w - 8), y, active ? ACCENT_HI : DIM);
                 fadeLine(c, o[0] + 6, y + 11, w - 12, 0x30FFFFFF);
                 y += 13;
                 continue;
@@ -87,6 +113,13 @@ public final class HudOverlay {
             text(c, l[1], o[0] + 14 + lw, y, TEXT);
             y += 10;
         }
+        Ui.opacity = 1f;
+    }
+
+    /** Whether the overlay is shown at all (also gates its refracted backdrop, which outlives the HUD pass). */
+    public static boolean visible(MinecraftClient mc) {
+        if (Config.hud == Config.Hud.OFF || mc.options.hudHidden || mc.currentScreen instanceof SpDlssScreen) return false;
+        return mc.getDebugHud() == null || !mc.getDebugHud().shouldShowDebugHud();
     }
 
     /** Status dot: lit green with a halo when DLSS works. */

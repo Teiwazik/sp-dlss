@@ -112,6 +112,13 @@ public final class Config {
     public static volatile boolean fgStableHud = true;
     /** Particles get their own motion vectors (less ghosting with DLSS and frame generation). */
     public static volatile boolean particleMotion = true;
+    /** Liquid-glass refraction behind the SP-DLSS menu and overlay. */
+    public static volatile boolean glassRefraction = true;
+    /** Menu and overlay language: AUTO follows the game language. */
+    public enum Lang { AUTO, RU, EN }
+    public static volatile Lang language = Lang.AUTO;
+    /** Smooth Inter font in the menu and overlay (false = the Minecraft font). */
+    public static volatile boolean uiFont = true;
     /** Motion vectors from depth without translucent blocks: what is behind glass/water moves correctly. */
     public static volatile boolean opaqueDepthMotion = true;
     // advanced (file only)
@@ -168,6 +175,9 @@ public final class Config {
         fgUnlock = bool(pr, "fgUnlock", fgUnlock);
         fgStableHud = bool(pr, "fgStableHud", fgStableHud);
         particleMotion = bool(pr, "particleMotion", particleMotion);
+        glassRefraction = bool(pr, "glassRefraction", glassRefraction);
+        language = en(pr, "language", Lang.class, language);
+        uiFont = bool(pr, "uiFont", uiFont);
         opaqueDepthMotion = bool(pr, "opaqueDepthMotion", opaqueDepthMotion);
         resetDistance = dbl(pr, "resetDistance", resetDistance);
         handDistance = dbl(pr, "handDistance", handDistance);
@@ -209,6 +219,9 @@ public final class Config {
         pr.setProperty("fgUnlock", String.valueOf(fgUnlock));
         pr.setProperty("fgStableHud", String.valueOf(fgStableHud));
         pr.setProperty("particleMotion", String.valueOf(particleMotion));
+        pr.setProperty("glassRefraction", String.valueOf(glassRefraction));
+        pr.setProperty("language", language.name());
+        pr.setProperty("uiFont", String.valueOf(uiFont));
         pr.setProperty("opaqueDepthMotion", String.valueOf(opaqueDepthMotion));
         pr.setProperty("resetDistance", String.valueOf(resetDistance));
         pr.setProperty("handDistance", String.valueOf(handDistance));
@@ -225,6 +238,7 @@ public final class Config {
                     + "reflex: OFF ON ULTRA; hud: OFF COMPACT FULL; whenOff: NATIVE FSR\n"
                     + "frameGen: DLSS Frame Generation (needs DLSS on); fgFrames: generated frames per frame (1 = 2x); fgUnlock: opendlssg on RTX 30; fgStableHud: HUD and hand are not warped by frame generation; particleMotion: motion vectors for particles; opaqueDepthMotion: motion from depth without glass/water\n"
                     + "mipBias: sharper distant textures while upscaling (LOD bias log2(render/output) + mipBiasOffset)\n"
+                    + "language: AUTO RU EN; uiFont: Inter font in the menu (false = Minecraft font); glassRefraction: liquid-glass backdrop\n"
                     + "dlssDll: optional path to an NVIDIA-signed nvngx_dlss.dll (default: newest from the NVIDIA driver)");
         } catch (IOException e) { SpDlss.LOG.warn("config write failed", e); }
     }
