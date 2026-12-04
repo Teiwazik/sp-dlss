@@ -150,6 +150,14 @@ public final class FrameGen {
                 if (presenting) destroy();
                 return false;
             }
+            // The framebuffer differs from the window only while something renders off-screen for a moment
+            // (hi-res screenshot mods: 4K for one shot, then back). Those frames go out through GL; the presenter
+            // is kept as it is instead of being torn down and rebuilt twice.
+            int ww = mc.getWindow().getWidth(), wh = mc.getWindow().getHeight();
+            if (ww > 0 && wh > 0 && (w != ww || h != wh)) {
+                haveFrame = false;
+                return false;
+            }
             if (!presenting || w != cw || h != ch || rw != crw || rh != crh) {
                 if (!create(window, w, h, rw, rh)) return false;
                 return false;   // this frame still goes out through GL; the next one through DLSS-G
@@ -177,9 +185,14 @@ public final class FrameGen {
             haveFrame = false;
             if (r < 0) {
                 status = NativeDlss.nativeFgInfo();
-                if (++failures > 10) { SpDlss.LOG.error("SP-DLSS: frame generation keeps failing, disabling: {}", status); broken = true; destroy(); }
-                return true;
+                // a failed Present (e.g. E_ABORT after a resize) usually clears with a fresh swap chain:
+                // rebuild the presenter next frame, give up only when rebuilding keeps failing
+                SpDlss.LOG.warn("SP-DLSS: frame generation present failed ({}), rebuilding the presenter", status);
+                if (++failures > 10) { SpDlss.LOG.error("SP-DLSS: frame generation keeps failing, disabling: {}", status); broken = true; }
+                destroy();
+                return false;   // not shown by DLSS-G: let GL present this one
             }
+            failures = 0;
             long now = System.nanoTime();
             if (now - lastStatsNanos > 250_000_000L) {
                 lastStatsNanos = now;

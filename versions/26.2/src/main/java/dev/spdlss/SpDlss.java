@@ -95,6 +95,11 @@ public final class SpDlss implements ClientModInitializer {
 
     public static void requestReset() { needReset = true; }
 
+    /** {@code <game>/spdlss}: natives, NGX cache, and the user's own DLSS 5 runtime. */
+    public static Path dataDir() {
+        return baseDir != null ? baseDir : FabricLoader.getInstance().getGameDir().resolve("spdlss");
+    }
+
     /** Called by the settings UI after anything changed. */
     public static void settingsChanged(boolean scaleChanged) {
         if (scaleChanged) RenderScaleBridge.applyFromConfig();
@@ -163,15 +168,26 @@ public final class SpDlss implements ClientModInitializer {
             boolean reset;
             if (motionFrame == frameCounter) {
                 reset = motionReset;
-                pass.handOverlay(id.glId(), tex[1], tex[2], rw, rh);
+                pass.handOverlay(id.glId(), tex[1], tex[2], biasTex(), rw, rh);
             } else {
-                reset = runMotion(id.glId(), rw, rh, (float) Config.handDistance);
+                reflectionFrame = -1;
+                reset = runMotion(id.glId(), 0, 0, rw, rh, (float) Config.handDistance);
             }
             if (dumpFramesLeft > 0) { dumpInputs(rw, rh); dumpRaw("rawdepth", id.glId(), rw, rh, true); if (motionFrame == frameCounter && opaqueFrame == frameCounter) dumpRaw("opaquedepth", opaqueDepthTex, rw, rh, true); maskDumpLeft = 1; }
 
             long now = System.nanoTime();
             float dtMs = lastEvalNanos == 0 ? 16.6f : Math.min(250f, (now - lastEvalNanos) / 1e6f);
             lastEvalNanos = now;
+            if (biasNative) {
+                try { NativeDlss.nativeSetBiasMask(reflectionFrame == frameCounter); }
+                catch (UnsatisfiedLinkError e) { biasNative = false; LOG.warn("SP-DLSS: native bias mask unavailable, reflections without it"); }
+            }
+            // DLSS 5, cheap variant: on the jittered render-resolution frame, DLSS SR then upscales its result
+            NeuralRender.configure();
+            boolean nrDone = false;
+            if (NeuralRender.wanted(NeuralRender.STAGE_BEFORE))
+                nrDone = NeuralRender.run(tex[0], tex[1], tex[2], rw, rh, rw, rh,
+                        jitterPxX * Config.jitterSignX, jitterPxY * Config.jitterSignY, reset);
             long us = NativeDlss.nativeEvaluate(jitterPxX * Config.jitterSignX, jitterPxY * Config.jitterSignY,
                     (float) rw, (float) rh, reset, dtMs);
             if (us < 0) {
@@ -180,6 +196,10 @@ public final class SpDlss implements ClientModInitializer {
                 if (failures > 30) { LOG.error("SP-DLSS: too many evaluate failures, disabling. {}", status); Config.enabled = false; }
                 return false;
             }
+            // DLSS 5 in NVIDIA's order: on the upscaled frame, before the HUD and before frame generation
+            if (NeuralRender.wanted(NeuralRender.STAGE_AFTER))
+                nrDone = NeuralRender.run(tex[3], tex[1], tex[2], ow, oh, rw, rh, 0f, 0f, reset);
+            if (!nrDone) NeuralRender.activeLastFrame = false;
             float sharp = Config.sharpness;
             if (sharp > 0.001f) {
                 sharpen.run(tex[3], oc.glId(), ow, oh, sharp);
@@ -244,7 +264,13 @@ public final class SpDlss implements ClientModInitializer {
         try { return (Boolean) irisInUse.invoke(irisApi); } catch (Throwable t) { return false; }
     }
 
-    private static boolean runMotion(int depthTex, int rw, int rh, float handDist) {
+    private static int biasTex() { return tex != null && tex.length > 4 ? tex[4] : 0; }
+
+    /** Frame whose motion pass produced reflection vectors and a bias mask. */
+    private static long reflectionFrame = -1;
+    private static boolean biasNative = true;
+
+    private static boolean runMotion(int depthTex, int fullDepth, int opaqueDepth, int rw, int rh, float handDist) {
         pass.handMax = irisShaders() ? IRIS_HAND_MAX : 0f;
         boolean reset = needReset || !havePrev || !haveCur || frameCounter - lastUpscaleFrame > 2;
         if (havePrev && haveCur) {
@@ -257,7 +283,9 @@ public final class SpDlss implements ClientModInitializer {
         Matrix4f c = (!reset && Config.motionVectors)
                 ? new Matrix4f(prevProj).mul(prevView).translate((float) (camX - prevCamX), (float) (camY - prevCamY), (float) (camZ - prevCamZ))
                 : new Matrix4f(b);
-        pass.run(depthTex, tex[1], tex[2], rw, rh, a, b, c, handDist);
+        boolean refl = !reset && Config.motionVectors && fullDepth != 0 && opaqueDepth != 0 && biasTex() != 0;
+        pass.run(depthTex, refl ? fullDepth : 0, refl ? opaqueDepth : 0, tex[1], tex[2], biasTex(), rw, rh, a, b, c, handDist);
+        if (refl) reflectionFrame = frameCounter;
         if (!reset && Config.motionVectors) ParticleMotion.draw(depthTex, tex[2], rw, rh, b, c, curProj, camX, camY, camZ);
         return reset;
     }
@@ -269,7 +297,7 @@ public final class SpDlss implements ClientModInitializer {
 
     /** Main pass, before translucent terrain: keep a copy of the opaque-only depth for motion vectors. */
     public static void beforeTranslucent() {
-        if (!Config.enabled || !available || tex == null || !haveCur || !Config.opaqueDepthMotion || opaqueBroken) return;
+        if (!Config.enabled || !available || tex == null || !haveCur || !(Config.opaqueDepthMotion || Config.reflectionMotion) || opaqueBroken) return;
         try {
             RenderTarget fb = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainRenderTarget();
             if (fb == null || fb.width != sRw || fb.height != sRh) return;
@@ -304,8 +332,11 @@ public final class SpDlss implements ClientModInitializer {
             RenderTarget fb = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainRenderTarget();
             if (fb == null || fb.width != sRw || fb.height != sRh) return;
             if (!(fb.getDepthTexture() instanceof GlTexture d)) return;
-            int depth = opaqueFrame == frameCounter && Config.opaqueDepthMotion ? opaqueDepthTex : d.glId();
-            motionReset = runMotion(depth, sRw, sRh, 0f);
+            boolean haveOpaque = opaqueFrame == frameCounter;
+            int depth = haveOpaque && Config.opaqueDepthMotion ? opaqueDepthTex : d.glId();
+            boolean refl = haveOpaque && Config.reflectionMotion;
+            reflectionFrame = -1;
+            motionReset = runMotion(depth, refl ? d.glId() : 0, refl ? opaqueDepthTex : 0, sRw, sRh, 0f);
             motionFrame = frameCounter;
             if (!earlyLogged) { earlyLogged = true; LOG.info("SP-DLSS: depth/motion captured before hand depth clear"); }
         } catch (Throwable t) {
@@ -353,6 +384,7 @@ public final class SpDlss implements ClientModInitializer {
         activePreset = 0;
         presetNote = "";
         int[] t = NativeDlss.nativeCreateSession(rw, rh, ow, oh, quality, pre, flags);
+        NeuralRender.sessionChanged();
         status = info()[3];
         if (t == null || t.length < 4) {
             failures++;

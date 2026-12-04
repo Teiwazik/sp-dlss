@@ -2,7 +2,7 @@ plugins {
     id 'net.fabricmc.fabric-loom' version '1.19.7'
 }
 
-version = '2.1.2+26.1.2'
+version = '2.2.0+26.1.2'
 group = 'dev.spdlss'
 
 base { archivesName = 'spdlss' }

@@ -88,13 +88,27 @@ public final class NativeDlss {
     public static native String[] nativeGetInfo();
     /** NGX log lines captured since the last call. */
     public static native String nativeDrainLog();
-    /** @return GL texture names {color RGBA8, depth R32F, motion RG16F, output RGBA8} or null on failure */
+    /** @return GL texture names {color RGBA8, depth R32F, motion RG16F, output RGBA8, bias mask R8} or null on failure */
     public static native int[] nativeCreateSession(int rw, int rh, int ow, int oh, int quality, int preset, int createFlags);
     public static native void nativeReleaseSession();
+    /** Pass the bias-current-color mask (texture 4 of the session) with the next evaluations. */
+    public static native void nativeSetBiasMask(boolean on);
     /** @return CPU microseconds spent, or negative error code */
     public static native long nativeEvaluate(float jx, float jy, float mvScaleX, float mvScaleY, boolean reset, float frameTimeMs);
     /** High-resolution sleep (waitable timer + short spin). */
     public static native void nativePreciseSleep(long nanos);
+
+    // DLSS 5 (user-supplied nvngx_dlssnr.dll, see NeuralRender)
+    /** @return 1 = loaded, 0 = failed (see nativeNrInfo) */
+    public static native int nativeNrLoad(String dllPath);
+    /** stage: 0 off, 1 before DLSS SR, 2 after DLSS SR. */
+    public static native void nativeNrConfigure(int stage, int passes, int style, int network, float intensity, float tone, float structure);
+    /** GL ids of the work textures (color, depth, motion) sized w x h, or null. */
+    public static native int[] nativeNrSlots(int w, int h);
+    /** @return CPU microseconds, negative on failure */
+    public static native long nativeNrEvaluate(float jx, float jy, float mvScaleX, float mvScaleY, boolean reset);
+    /** [0] status, [1] runtime version, [2] CPU ms */
+    public static native String[] nativeNrInfo();
     public static native void nativeShutdown();
 
     // ---- frame generation (fg.cpp) ----

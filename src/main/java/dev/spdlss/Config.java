@@ -121,6 +121,19 @@ public final class Config {
     public static volatile boolean uiFont = true;
     /** Motion vectors from depth without translucent blocks: what is behind glass/water moves correctly. */
     public static volatile boolean opaqueDepthMotion = true;
+    /** Experimental: motion vectors for reflections on flat water/glass, plus a DLSS history bias where layers mix. */
+    public static volatile boolean reflectionMotion = false;
+    // DLSS 5 (experimental, needs the user's nvngx_dlssnr.dll in <game>/spdlss/)
+    public static volatile boolean nrEnabled = false;
+    /** 1 = before DLSS SR (render resolution, cheaper), 2 = after DLSS SR (output resolution, NVIDIA's order). */
+    public static volatile int nrStage = 2;
+    /** Chained network passes, 1..3. */
+    public static volatile int nrPasses = 1;
+    /** DLSSNR.Style: 0 default, 1 natural, 2 cinematic. */
+    public static volatile int nrStyle = 0;
+    /** DLSSNR.Hint.Render.Preset: 0 runtime's choice, 1 quality (large network), 2 fast (small network). */
+    public static volatile int nrNetwork = 0;
+    public static volatile float nrIntensity = 0.8f, nrTone = 1f, nrStructure = 1f;
     // advanced (file only)
     public static volatile double resetDistance = 8.0;
     public static volatile double handDistance = 0.5;
@@ -179,6 +192,15 @@ public final class Config {
         language = en(pr, "language", Lang.class, language);
         uiFont = bool(pr, "uiFont", uiFont);
         opaqueDepthMotion = bool(pr, "opaqueDepthMotion", opaqueDepthMotion);
+        reflectionMotion = bool(pr, "reflectionMotion", reflectionMotion);
+        nrEnabled = bool(pr, "nrEnabled", nrEnabled);
+        nrStage = (int) dbl(pr, "nrStage", nrStage) == 1 ? 1 : 2;
+        nrPasses = Math.max(1, Math.min(3, (int) dbl(pr, "nrPasses", nrPasses)));
+        nrStyle = Math.max(0, Math.min(2, (int) dbl(pr, "nrStyle", nrStyle)));
+        nrNetwork = Math.max(0, Math.min(2, (int) dbl(pr, "nrNetwork", nrNetwork)));
+        nrIntensity = Math.max(0f, Math.min(1f, flt(pr, "nrIntensity", nrIntensity)));
+        nrTone = Math.max(0f, Math.min(2f, flt(pr, "nrTone", nrTone)));
+        nrStructure = Math.max(0f, Math.min(2f, flt(pr, "nrStructure", nrStructure)));
         resetDistance = dbl(pr, "resetDistance", resetDistance);
         handDistance = dbl(pr, "handDistance", handDistance);
         jitterSignX = flt(pr, "jitterSignX", jitterSignX);
@@ -223,6 +245,15 @@ public final class Config {
         pr.setProperty("language", language.name());
         pr.setProperty("uiFont", String.valueOf(uiFont));
         pr.setProperty("opaqueDepthMotion", String.valueOf(opaqueDepthMotion));
+        pr.setProperty("reflectionMotion", String.valueOf(reflectionMotion));
+        pr.setProperty("nrEnabled", String.valueOf(nrEnabled));
+        pr.setProperty("nrStage", String.valueOf(nrStage));
+        pr.setProperty("nrPasses", String.valueOf(nrPasses));
+        pr.setProperty("nrStyle", String.valueOf(nrStyle));
+        pr.setProperty("nrNetwork", String.valueOf(nrNetwork));
+        pr.setProperty("nrIntensity", String.valueOf(nrIntensity));
+        pr.setProperty("nrTone", String.valueOf(nrTone));
+        pr.setProperty("nrStructure", String.valueOf(nrStructure));
         pr.setProperty("resetDistance", String.valueOf(resetDistance));
         pr.setProperty("handDistance", String.valueOf(handDistance));
         pr.setProperty("jitterSignX", String.valueOf(jitterSignX));
@@ -246,7 +277,8 @@ public final class Config {
     public static void resetDefaults() {
         enabled = true; quality = Quality.QUALITY; customScale = 0.667f; model = Model.CNN; preset = 0;
         sharpness = 0.2f; reflex = Reflex.ON; hud = Hud.OFF; hudCorner = Corner.BOTTOM_RIGHT; whenOff = WhenOff.NATIVE; jitter = true; motionVectors = true; shaderTweaks = true;
-        frameGen = false; fgFrames = 1; fgUnlock = true; fgStableHud = true; particleMotion = true; opaqueDepthMotion = true;
+        frameGen = false; fgFrames = 1; fgUnlock = true; fgStableHud = true; particleMotion = true; opaqueDepthMotion = true; reflectionMotion = false;
+        nrEnabled = false; nrStage = 2; nrPasses = 1; nrStyle = 0; nrNetwork = 0; nrIntensity = 0.8f; nrTone = 1f; nrStructure = 1f;
     }
 
     private static boolean bool(Properties p, String k, boolean d) { String v = p.getProperty(k); return v == null ? d : Boolean.parseBoolean(v.trim()); }

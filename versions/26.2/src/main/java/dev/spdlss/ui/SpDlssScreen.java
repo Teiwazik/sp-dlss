@@ -67,6 +67,8 @@ public final class SpDlssScreen extends Screen {
         int labelW = Math.min(72, colW / 2 - 6);
         int cx = labelW + 4, cw = colW - cx;
 
+        if (page == 1) buildNeuralPage(cx, cw, rowH, ctrlH);
+        else {
         // ---------------------------------------------------------- left: image
         int y = bodyY + 16;
         add("DLSS", leftX, y, new Toggle(() -> Config.enabled, v -> { Config.enabled = v; SpDlss.settingsChanged(true); })
@@ -156,9 +158,20 @@ public final class SpDlssScreen extends Screen {
                         L.t("Сглаживание (TAA) шейдерпака должно быть выключено.", "Shader-pack TAA must be off."))
                 .activeWhen(() -> Config.enabled).at(rightX + cx, y, cw, ctrlH), () -> !Config.enabled);
         y += rowH;
-        add(L.t("Векторы", "Motion"), rightX, y, new Toggle(() -> Config.motionVectors, v -> { Config.motionVectors = v; SpDlss.settingsChanged(false); })
-                .tip(L.t("Векторы движения камеры (из глубины).", "Camera motion vectors (from depth)."),
-                        L.t("Без них картинка мылится при повороте.", "Without them motion gets blurry."))
+        add(L.t("Векторы", "Motion"), rightX, y, new Segmented<>(() -> new Integer[]{0, 1, 2},
+                v -> v == 0 ? L.t("Выкл", "Off") : v == 1 ? L.t("Вкл", "On") : L.t("+Отр β", "+Refl β"),
+                () -> !Config.motionVectors ? 0 : Config.reflectionMotion ? 2 : 1,
+                v -> { Config.motionVectors = v > 0; Config.reflectionMotion = v == 2; SpDlss.settingsChanged(false); })
+                .optionTips(v -> switch (v) {
+                    case 0 -> List.of(lit(L.t("Без векторов движения", "No motion vectors")),
+                            lit(L.t("Картинка мылится при повороте.", "Motion gets blurry.")).withColor(DIM));
+                    case 1 -> List.of(lit(L.t("Векторы движения камеры", "Camera motion vectors")),
+                            lit(L.t("Строятся из глубины сцены.", "Built from the scene depth.")).withColor(DIM));
+                    default -> List.of(lit(L.t("Векторы + отражения (эксперимент)", "Vectors + reflections (experimental)")),
+                            lit(L.t("Отражения в ровной воде и стекле получают свои векторы,", "Reflections in flat water and glass get their own vectors,")).withColor(DIM),
+                            lit(L.t("где отражение смешано с дном — DLSS меньше тянет старые кадры.", "where they mix with the bottom DLSS leans less on history.")).withColor(DIM),
+                            lit(L.t("Меньше «плывущих» отражений, возможна лёгкая рябь.", "Less smearing of reflections, maybe slight shimmer.")).withColor(DIM));
+                })
                 .activeWhen(() -> Config.enabled).at(rightX + cx, y, cw, ctrlH), () -> !Config.enabled);
         y += rowH;
         add(L.t("Генерация", "Frame Gen"), rightX, y, new Segmented<>(() -> new Integer[]{0, 1, 2, 3},
@@ -180,12 +193,17 @@ public final class SpDlssScreen extends Screen {
                         lit(L.t("Если не заработало — перезапустите игру.", "If it does not start, restart the game.")).withColor(DIM)))
                 .activeWhen(() -> Config.enabled).at(rightX + cx, y, cw, ctrlH), () -> !Config.enabled);
         fgStatusY = y + rowH;
+        }
 
         // ---------------------------------------------------------- footer
         int fy = py + ph - 26;
         widgets.add(new Button(() -> L.t("Готово", "Done"), this::onClose, true).at(px + pw - 12 - 80, fy, 80, 16));
         widgets.add(new Button(() -> L.t("По умолчанию", "Defaults"), () -> { Config.resetDefaults(); SpDlss.settingsChanged(true); }, false)
                 .at(px + 12, fy, 92, 16));
+        widgets.add(new Button(() -> page == 1 ? L.t("← Назад", "← Back") : "DLSS 5 β", () -> { page = 1 - page; rebuildWidgets(); }, false)
+                .tip(L.t("Экспериментальный DLSS 5 (нейрорендеринг).", "Experimental DLSS 5 (neural rendering)."),
+                        L.t("Нужен ваш собственный файл nvngx_dlssnr.dll.", "Needs your own nvngx_dlssnr.dll."))
+                .at(px + 12 + 92 + 6, fy, 72, 16));
 
         // ---------------------------------------------------------- header: language
         widgets.add(new Segmented<>(() -> new Config.Lang[]{Config.Lang.RU, Config.Lang.EN}, l -> l == Config.Lang.RU ? "RU" : "EN",
@@ -199,6 +217,157 @@ public final class SpDlssScreen extends Screen {
                 .tip(L.t("Язык меню и оверлея.", "Menu and overlay language."),
                         L.t("Совпадает с языком игры — следует за ним.", "Matching the game language follows it."))
                 .at(langX(), py + 13, LANG_W, 14));
+    }
+
+    // ================================================================== DLSS 5 page
+    private int page;
+    private int nrInfoY;
+
+    private static boolean nrUsable() { return Config.enabled && dev.spdlss.NeuralRender.filePresent(); }
+    private static boolean nrOn() { return nrUsable() && Config.nrEnabled; }
+
+    private void buildNeuralPage(int cx, int cw, int rowH, int ctrlH) {
+        int y = bodyY + 16;
+        add("DLSS 5", leftX, y, new Toggle(() -> Config.nrEnabled, v -> { Config.nrEnabled = v; dev.spdlss.NeuralRender.retry(); Config.save(); })
+                .tip(L.t("Нейрорендеринг NVIDIA DLSS 5 (эксперимент).", "NVIDIA DLSS 5 neural rendering (experimental)."),
+                        L.t("Нейросеть перерисовывает свет и материалы кадра.", "A network redraws the lighting and materials of the frame."),
+                        L.t("Файл nvngx_dlssnr.dll в мод не входит:", "nvngx_dlssnr.dll is not part of the mod:"),
+                        L.t("положите свой в папку spdlss игры.", "put your own into the game's spdlss folder."),
+                        L.t("Нужен включённый DLSS.", "Needs DLSS on."))
+                .activeWhen(SpDlssScreen::nrUsable).at(leftX + cx, y, cw, ctrlH), () -> !nrUsable());
+        y += rowH;
+        add(L.t("Этап", "Stage"), leftX, y, new Segmented<>(() -> new Integer[]{1, 2},
+                v -> v == 1 ? L.t("До DLSS", "Before") : L.t("После DLSS", "After"), () -> Config.nrStage,
+                v -> { Config.nrStage = v; dev.spdlss.NeuralRender.retry(); Config.save(); })
+                .optionTips(v -> v == 1
+                        ? List.of(lit(L.t("До апскейла (быстрее)", "Before upscaling (faster)")),
+                        lit(L.t("Мир → DLSS 5 → DLSS → интерфейс → генерация.", "World → DLSS 5 → DLSS → HUD → frame gen.")).withColor(DIM),
+                        lit(L.t("Работает в разрешении рендера: пикселей меньше.", "Runs at render resolution: fewer pixels.")).withColor(DIM),
+                        lit(L.t("DLSS потом сглаживает его мерцание.", "DLSS then smooths out its flicker.")).withColor(DIM))
+                        : List.of(lit(L.t("После апскейла (как у NVIDIA)", "After upscaling (NVIDIA's order)")),
+                        lit(L.t("Мир → DLSS → DLSS 5 → интерфейс → генерация.", "World → DLSS → DLSS 5 → HUD → frame gen.")).withColor(DIM),
+                        lit(L.t("Лучшее качество, но в полном разрешении экрана —", "Best quality, but at full screen resolution —")).withColor(DIM),
+                        lit(L.t("заметно дороже.", "noticeably more expensive.")).withColor(DIM)))
+                .activeWhen(SpDlssScreen::nrOn).at(leftX + cx, y, cw, ctrlH), () -> !nrOn());
+        y += rowH;
+        add(L.t("Прогоны", "Passes"), leftX, y, new Segmented<>(() -> new Integer[]{1, 2, 3}, String::valueOf, () -> Config.nrPasses,
+                v -> { Config.nrPasses = v; Config.save(); })
+                .optionTips(v -> List.of(lit(v == 1 ? L.t("Один проход", "One pass") : L.t(v + " прохода подряд", v + " passes in a row")),
+                        lit(v == 1 ? L.t("Обычный режим.", "The normal mode.")
+                                : L.t("Каждый проход усиливает эффект. Цена растёт в " + v + " раза.",
+                                "Each pass strengthens the effect. Costs " + v + "x.")).withColor(DIM)))
+                .activeWhen(SpDlssScreen::nrOn).at(leftX + cx, y, cw, ctrlH), () -> !nrOn());
+        y += rowH;
+        add(L.t("Стиль", "Style"), leftX, y, new Segmented<>(() -> new Integer[]{0, 1, 2},
+                v -> switch (v) { case 0 -> L.t("Обычн.", "Default"); case 1 -> L.t("Естеств.", "Natural"); default -> L.t("Кино", "Cinema"); },
+                () -> Config.nrStyle, v -> { Config.nrStyle = v; Config.save(); })
+                .optionTips(v -> List.of(lit(switch (v) {
+                            case 0 -> L.t("Обычный", "Default");
+                            case 1 -> L.t("Естественный", "Natural");
+                            default -> L.t("Кинематографичный", "Cinematic");
+                        }),
+                        lit(L.t("Стиль нейросети. Все стоят одинаково.", "The network's look. All cost the same.")).withColor(DIM)))
+                .activeWhen(SpDlssScreen::nrOn).at(leftX + cx, y, cw, ctrlH), () -> !nrOn());
+        y += rowH;
+        add(L.t("Сеть", "Network"), leftX, y, new Segmented<>(() -> new Integer[]{0, 1, 2},
+                v -> switch (v) { case 0 -> L.t("Авто", "Auto"); case 1 -> L.t("Большая", "Large"); default -> L.t("Малая", "Small"); },
+                () -> Config.nrNetwork, v -> { Config.nrNetwork = v; Config.save(); })
+                .optionTips(v -> List.of(lit(switch (v) {
+                            case 0 -> L.t("Выбор файла DLSS 5", "The runtime's choice");
+                            case 1 -> L.t("Большая сеть: качество", "Large network: quality");
+                            default -> L.t("Малая сеть: быстрее", "Small network: faster");
+                        }),
+                        lit(L.t("Смена пересоздаёт DLSS 5 (короткая заминка).", "Switching recreates DLSS 5 (a short hitch).")).withColor(DIM)))
+                .activeWhen(SpDlssScreen::nrOn).at(leftX + cx, y, cw, ctrlH), () -> !nrOn());
+        y += rowH;
+        add(L.t("Сила", "Intensity"), leftX, y, new Slider(0, 1, 0.05, () -> Config.nrIntensity,
+                v -> Config.nrIntensity = (float) v, v -> Math.round(v * 100) + "%").onRelease(Config::save)
+                .tip(L.t("Насколько сильно DLSS 5 меняет картинку.", "How strongly DLSS 5 changes the image."),
+                        L.t("0% — почти исходный кадр.", "0% = close to the original frame."))
+                .activeWhen(SpDlssScreen::nrOn).at(leftX + cx, y, cw, ctrlH), () -> !nrOn());
+
+        y = bodyY + 16;
+        add(L.t("Тон", "Tone"), rightX, y, new Slider(0, 2, 0.05, () -> Config.nrTone,
+                v -> Config.nrTone = (float) v, v -> Math.round(v * 100) + "%").onRelease(Config::save)
+                .tip(L.t("Сила изменения освещения и цвета.", "How much lighting and colour change."), L.t("100% — по умолчанию.", "100% = default."))
+                .activeWhen(SpDlssScreen::nrOn).at(rightX + cx, y, cw, ctrlH), () -> !nrOn());
+        y += rowH;
+        add(L.t("Структура", "Structure"), rightX, y, new Slider(0, 2, 0.05, () -> Config.nrStructure,
+                v -> Config.nrStructure = (float) v, v -> Math.round(v * 100) + "%").onRelease(Config::save)
+                .tip(L.t("Сила изменения деталей и материалов.", "How much detail and materials change."), L.t("100% — по умолчанию.", "100% = default."))
+                .activeWhen(SpDlssScreen::nrOn).at(rightX + cx, y, cw, ctrlH), () -> !nrOn());
+        y += rowH;
+        widgets.add(new Button(() -> L.t("Быстрый режим (для генерации)", "Fast mode (for frame gen)"),
+                () -> { dev.spdlss.NeuralRender.applyFastPreset(); Config.save(); rebuildWidgets(); }, false)
+                .at(rightX, y, colW, ctrlH));
+        nrInfoY = y + rowH + 4;
+    }
+
+    private void drawNeuralInfo(GuiGraphicsExtractor c) {
+        int x = rightX, y = nrInfoY, w = colW;
+        fadeLine(c, x, y, w, 0x40FFFFFF);
+        y += 6;
+        boolean file = dev.spdlss.NeuralRender.filePresent();
+        String rt = dev.spdlss.NeuralRender.runtimeVersion;
+        text(c, file ? L.t("Файл найден", "Runtime found") + (rt.isEmpty() || rt.equals("-") ? "" : "  ·  " + rt)
+                : L.t("Файла нет", "No runtime file"), x, y, file ? ACCENT_HI : WARN);
+        y += 12;
+        float s = 0.75f;
+        if (!file) {
+            for (String line : new String[]{
+                    L.t("Положите nvngx_dlssnr.dll в папку:", "Put nvngx_dlssnr.dll into:"),
+                    ".minecraft/spdlss/",
+                    L.t("Файл не входит в мод, его ищете сами.", "It is not part of the mod; get it yourself."),
+                    L.t("Оригинал работает только на RTX 50.", "The original runs on RTX 50 only."),
+                    L.t("RTX 20–40: нужна пропатченная версия.", "RTX 20–40: needs a patched build."),
+                    L.t("Файл подхватится сам, перезапуск не нужен.", "Picked up automatically, no restart.")}) {
+                small(c, ellipsizeSmall(line, w, s), x, y, line.startsWith(".") ? TEXT : DIM, s);
+                y += 9;
+            }
+            return;
+        }
+        String st = dev.spdlss.NeuralRender.status;
+        int col = FAINT;
+        if (!Config.enabled) { st = L.t("Включите DLSS: DLSS 5 работает вместе с ним.", "Turn DLSS on: DLSS 5 runs with it."); col = WARN; }
+        else if (!Config.nrEnabled) st = L.t("Выключен.", "Off.");
+        else if (dev.spdlss.NeuralRender.activeLastFrame) {
+            double g = dev.spdlss.NeuralRender.gpuMs, f = dev.spdlss.NeuralRender.frameMs;
+            st = g > 0
+                    ? String.format(Locale.ROOT, L.t("Работает: %.0f мс GPU, кадр %.0f мс (%.0f FPS)", "Active: %.0f ms GPU, frame %.0f ms (%.0f FPS)"),
+                        g, f, f > 0 ? 1000.0 / f : 0)
+                    : String.format(Locale.ROOT, L.t("Работает: %.2f мс CPU на кадр", "Active: %.2f ms CPU per frame"), dev.spdlss.NeuralRender.cpuMs);
+            col = ACCENT;
+        }
+        else if (dev.spdlss.NeuralRender.loadFailed() || st.contains("failed") || st.contains("cannot")) col = BAD;
+        else if (st.isEmpty()) st = L.t("Загрузится при следующем кадре…", "Loads on the next frame…");
+        small(c, ellipsizeSmall(st, w, s), x, y, col, s);
+        y += 9;
+        if (dev.spdlss.NeuralRender.vramOverBudget()) {
+            small(c, ellipsizeSmall(String.format(Locale.ROOT, L.t("Видеопамять переполнена: %d / %d МБ — всё медленнее в разы.", "VRAM over budget: %d / %d MB, everything slows down."),
+                    dev.spdlss.NeuralRender.vramUsedMb, dev.spdlss.NeuralRender.vramBudgetMb), w, s), x, y, BAD, s);
+            y += 9;
+        }
+        if (dev.spdlss.NeuralRender.tooSlowForFrameGen()) {
+            small(c, ellipsizeSmall(L.t("Генерация простаивает: кадр дольше 100 мс.", "Frame gen idles: a frame takes over 100 ms."), w, s), x, y, WARN, s);
+            y += 9;
+            small(c, ellipsizeSmall(L.t("Нажмите «Быстрый режим» выше.", "Press \"Fast mode\" above."), w, s), x, y, WARN, s);
+            y += 9;
+        }
+        y += 3;
+        small(c, L.t("Порядок обработки кадра:", "Frame pipeline:"), x, y, DIM, s);
+        y += 9;
+        String fg = Config.frameGen ? L.t(" → генерация", " → frame gen") : "";
+        String order = Config.nrStage == 1
+                ? L.t("мир → DLSS 5 → DLSS → интерфейс", "world → DLSS 5 → DLSS → HUD") + fg
+                : L.t("мир → DLSS → DLSS 5 → интерфейс", "world → DLSS → DLSS 5 → HUD") + fg;
+        small(c, ellipsizeSmall(order, w, s), x, y, TEXT, s);
+        y += 9;
+        if (Config.frameGen) {
+            small(c, ellipsizeSmall(L.t("Генерация получает уже обработанный кадр.", "Frame gen gets the processed frame."), w, s), x, y, FAINT, s);
+            y += 9;
+        }
+        if (dev.spdlss.NeuralRender.loadFailed())
+            small(c, ellipsizeSmall(L.t("Новая попытка загрузки — после перезапуска игры.", "Another load attempt after a game restart."), w, s), x, y, FAINT, s);
     }
 
     private static final int LANG_W = 52;
@@ -284,13 +453,21 @@ public final class SpDlssScreen extends Screen {
             // section cards
             for (int sx : new int[]{leftX, rightX}) glass(c, sx - 8, cardTop, colW + 16, cardBot - cardTop, 8f, CARD_TOP, CARD_BOT, 0.5f);
         }
-        sectionTitle(c, L.t("ИЗОБРАЖЕНИЕ", "IMAGE"), leftX, bodyY + 2);
-        sectionTitle(c, L.t("ЗАДЕРЖКА И ОТОБРАЖЕНИЕ", "LATENCY & DISPLAY"), rightX, bodyY + 2);
+        if (page == 1) {
+            sectionTitle(c, L.t("DLSS 5 · НЕЙРОРЕНДЕРИНГ β", "DLSS 5 · NEURAL RENDERING β"), leftX, bodyY + 2);
+            sectionTitle(c, L.t("ТОН И СОСТОЯНИЕ", "TONE & STATUS"), rightX, bodyY + 2);
+        } else {
+            sectionTitle(c, L.t("ИЗОБРАЖЕНИЕ", "IMAGE"), leftX, bodyY + 2);
+            sectionTitle(c, L.t("ЗАДЕРЖКА И ОТОБРАЖЕНИЕ", "LATENCY & DISPLAY"), rightX, bodyY + 2);
+        }
 
         for (Row r : rows) textMid(c, r.label(), r.x(), r.y() + r.w().h / 2f, r.dim().getAsBoolean() ? FAINT : DIM);
         for (W w : widgets) { w.tick(mxd, myd, dt); w.render(c, mx, my, dt); }
-        drawImageInfo(c);
-        drawLatencyCard(c, dt);
+        if (page == 1) drawNeuralInfo(c);
+        else {
+            drawImageInfo(c);
+            drawLatencyCard(c, dt);
+        }
         drawFooterInfo(c);
         m.popMatrix();
         Ui.opacity = 1f;
@@ -461,11 +638,14 @@ public final class SpDlssScreen extends Screen {
     }
 
     private void drawFooterInfo(GuiGraphicsExtractor c) {
-        drawFrameGenStatus(c);
+        if (page == 0) drawFrameGenStatus(c);
         String hint = L.t("F6 — меню · F7 — вкл/выкл · F8 — режим", "F6 menu · F7 on/off · F8 mode");
         float s = 0.75f;
+        // centred in the gap between the left buttons and "Done"
+        float left = px + 12 + 92 + 6 + 72, right = px + pw - 12 - 80;
+        hint = ellipsizeSmall(hint, (int) (right - left) - 8, s);
         int w = smallWidth(hint, s);
-        smallMid(c, hint, px + pw / 2f - w / 2f, py + ph - 18, FAINT, s);
+        smallMid(c, hint, (left + right) / 2f - w / 2f, py + ph - 18, FAINT, s);
     }
 
     // ================================================================== input

@@ -214,7 +214,8 @@ public final class GlassFx {
             try {
                 if (program == 0) init();
                 GL33C.glBindFramebuffer(GL33C.GL_FRAMEBUFFER, fbo);
-                if (boundTarget != color.glId()) {
+                {   // re-attached every time: after a resize (e.g. a hi-res screenshot) Minecraft recreates the
+                    // color texture and the new one can reuse the old GL name, while the FBO still holds the deleted one
                     GL33C.glFramebufferTexture2D(GL33C.GL_FRAMEBUFFER, GL33C.GL_COLOR_ATTACHMENT0, GL33C.GL_TEXTURE_2D, color.glId(), 0);
                     GL33C.glDrawBuffer(GL33C.GL_COLOR_ATTACHMENT0);
                     int st = GL33C.glCheckFramebufferStatus(GL33C.GL_FRAMEBUFFER);

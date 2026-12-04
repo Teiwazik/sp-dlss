@@ -1,4 +1,4 @@
-# SP-DLSS 2.1.2 — DLSS + Frame Generation for Minecraft 1.21.11 and 26.1.2 / 26.2 / 26.3 + Iris shaders
+# SP-DLSS 2.2.0 — DLSS + Frame Generation for Minecraft 1.21.11 and 26.1.2 / 26.2 / 26.3 + Iris shaders
 
 A Fabric mod built on top of **RenderScale**. RenderScale renders the world (including Iris/Complementary shaders) at a reduced resolution. SP-DLSS replaces its upscaler with **NVIDIA DLSS Super Resolution**, adds **DLSS Frame Generation** (also on RTX 20/30 through opendlssg) and a low-latency mode in the spirit of NVIDIA Reflex.
 
@@ -8,12 +8,38 @@ PureScale is not needed and is incompatible (`breaks` in `fabric.mod.json`): the
 
 | Minecraft | Jar | Java | RenderScale | Also needs |
 |---|---|---|---|---|
-| 1.21.11 | `spdlss-2.1.2.jar` | 21+ | 1.4.0-alpha.4+ | Fabric API |
-| 26.1.2 | `spdlss-2.1.2+26.1.2.jar` | 25 | 1.4.0-alpha.4+26.1 | Fabric API, Cloth Config 26.1 |
-| 26.2 | `spdlss-2.1.2+26.2.jar` | 25 | 1.4.0-alpha.4+26.2 | Fabric API, Cloth Config 26.2 |
-| 26.3 | `spdlss-2.1.2+26.3.jar` | 25 | 2.0.0-beta.1+26.3 | Fabric API, Cloth Config 26.3 |
+| 1.21.11 | `spdlss-2.2.0.jar` | 21+ | 1.4.0-alpha.4+ | Fabric API |
+| 26.1.2 | `spdlss-2.2.0+26.1.2.jar` | 25 | 1.4.0-alpha.4+26.1 | Fabric API, Cloth Config 26.1 |
+| 26.2 | `spdlss-2.2.0+26.2.jar` | 25 | 1.4.0-alpha.4+26.2 | Fabric API, Cloth Config 26.2 |
+| 26.3 | `spdlss-2.2.0+26.3.jar` | 25 | 2.0.0-beta.1+26.3 | Fabric API, Cloth Config 26.3 |
 
 All versions have the same features and UI. On 26.2 and 26.3 the game must run on the **OpenGL** backend (Iris selects it). On Vulkan, SP-DLSS stays inactive. Tested with Fabric Loader 0.20.1, Sodium 0.9.2 and Iris 1.11.4 (26.1.2, 26.2) / 1.11.7 (26.3).
+
+## Source and binaries
+
+Every release jar is built by [GitHub Actions](.github/workflows/build.yml) from this repository: `spdlss.dll` and
+opendlssg are compiled from source in the workflow, and the NVIDIA Streamline files are checked byte for byte against
+NVIDIA's official release. Origins, versions and hashes: [THIRD_PARTY_BINARIES.md](THIRD_PARTY_BINARIES.md).
+
+## What's new in 2.2.0
+
+- **DLSS 5 (neural rendering), experimental** ("DLSS 5 β" page in the F6 menu).
+  - The runtime file `nvngx_dlssnr.dll` is **not included and never downloaded**. If you have it, put it into `.minecraft/spdlss/`. It is picked up without a restart.
+  - The original file runs on RTX 50 only; RTX 20–40 need a patched build.
+  - The runtime only works under Direct3D 12. The mod runs it on its own D3D12 device and shares frames with OpenGL without CPU copies.
+  - **Stage**: before DLSS (render resolution, cheaper) or after DLSS (output resolution, NVIDIA's order).
+  - **Passes** (1–3), **style** (default / natural / cinematic), **network** (auto / large / small).
+  - **Intensity**, **tone** and **structure** sliders.
+  - The HUD never goes through the network. Frame generation gets the processed frame.
+  - The menu shows DLSS 5's real GPU time, the frame time and whether VRAM is over budget.
+  - DLSS-G stops generating frames once a real frame takes over 100 ms. The menu then says so, and **Fast mode** switches to: before DLSS + small network + 1 pass.
+  - It is heavy. On an RTX 3060 Ti at 720p it costs about 27 ms (small network) to 45 ms (large).
+- **Reflection motion vectors, experimental** (`reflectionMotion`): water and glass reflections get motion from the mirrored geometry. DLSS is told to trust its history less there.
+- **Fixes after a resolution change** (hi-res screenshot mods, window resize):
+  - The liquid-glass UI no longer draws into a deleted texture.
+  - Particle motion vectors survive a session rebuild.
+  - Frame generation keeps its presenter through short off-screen renders.
+  - Frame generation rebuilds the presenter after a failed Present instead of switching itself off.
 
 ## What's new in 2.1.2
 

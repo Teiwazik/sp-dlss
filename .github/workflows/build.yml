@@ -1,0 +1,108 @@
+# Builds every release jar from this repository's source, in public:
+#  - natives/spdlss.dll          compiled here from native/ (MSVC)
+#  - natives/fg/odg_spdlss.dll   compiled here from opendlssg (GPL-3.0) at a pinned commit, see third_party/opendlssg
+#  - natives/fg/sl.*.dll, nvngx_dlssg.dll   NVIDIA Streamline SDK binaries: checked byte for byte (SHA-256)
+#                                            against NVIDIA's official GitHub release, see THIRD_PARTY_BINARIES.md
+# The jars in the "jars" artifact are the ones uploaded to Modrinth; SHA256SUMS.txt lists every file.
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  STREAMLINE_VERSION: v2.14.16
+  ODG_COMMIT: fc35813ae507f58a0a685110cc553a64cad7a79d
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Build spdlss.dll from source
+        shell: cmd
+        run: |
+          set "JAVA_HOME=%JAVA_HOME_21_X64%"
+          call native\build.bat || exit /b 1
+
+      - name: Build odg_spdlss.dll (opendlssg) from source
+        shell: cmd
+        run: |
+          git clone https://github.com/rodjunger/opendlssgenabler "%RUNNER_TEMP%\odg" || exit /b 1
+          cd /d "%RUNNER_TEMP%\odg"
+          git checkout %ODG_COMMIT% || exit /b 1
+          git submodule update --init --recursive || exit /b 1
+          git apply "%GITHUB_WORKSPACE%\third_party\opendlssg\msvc.patch" || exit /b 1
+          call "%GITHUB_WORKSPACE%\third_party\opendlssg\build.bat" "%RUNNER_TEMP%\odg" || exit /b 1
+          copy /y "%GITHUB_WORKSPACE%\third_party\opendlssg\odg_spdlss.dll" "%GITHUB_WORKSPACE%\src\main\resources\natives\fg\odg_spdlss.dll" || exit /b 1
+
+      - name: Verify Streamline binaries against NVIDIA's release
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\streamline.zip"
+          Invoke-WebRequest "https://github.com/NVIDIA-RTX/Streamline/releases/download/$env:STREAMLINE_VERSION/streamline-sdk-$env:STREAMLINE_VERSION.zip" -OutFile $zip
+          $dir = "$env:RUNNER_TEMP\streamline"
+          Expand-Archive $zip $dir
+          $bad = 0
+          foreach ($f in Get-ChildItem src/main/resources/natives/fg -Filter *.dll | Where-Object Name -ne 'odg_spdlss.dll') {
+            $ref = Get-ChildItem $dir -Recurse -Filter $f.Name | Where-Object { $_.FullName -match '\\bin\\x64\\' -and $_.FullName -notmatch 'development' } | Select-Object -First 1
+            if (-not $ref) { Write-Host "MISSING in NVIDIA release: $($f.Name)"; $bad++; continue }
+            $a = (Get-FileHash $f.FullName -Algorithm SHA256).Hash; $b = (Get-FileHash $ref.FullName -Algorithm SHA256).Hash
+            if ($a -ne $b) { Write-Host "MISMATCH $($f.Name): repo $a, NVIDIA $b ($($ref.FullName))"; $bad++ }
+            else { Write-Host "OK $($f.Name) = NVIDIA Streamline $env:STREAMLINE_VERSION $($ref.FullName.Substring($dir.Length)) ($a)" }
+          }
+          if ($bad) { exit 1 }
+
+      - name: Fetch compile-only jars (Mod Menu, Iris) from Modrinth
+        shell: pwsh
+        run: |
+          $deps = @(
+            @('libs/iris-1.10.7.jar',               'aae8567bd9ea397d50aff1d0b680a82ffe67040c', 'https://cdn.modrinth.com/data/YL57xq9U/versions/fDpuVzVr/iris-fabric-1.10.7%2Bmc1.21.11.jar'),
+            @('libs/modmenu-17.0.0.jar',            '544a8b340ac3918d85bcc7d02eaff5372814354b', 'https://cdn.modrinth.com/data/mOgUt4GM/versions/Tyk71iSw/modmenu-17.0.0.jar'),
+            @('versions/26.1.2/libs/iris-26.1.2.jar',    '6a345caf8850e38dccd076f984cf02d6ec39ed83', 'https://cdn.modrinth.com/data/YL57xq9U/versions/sZbVsl2Q/iris-fabric-1.11.4%2Bmc26.1.2.jar'),
+            @('versions/26.1.2/libs/modmenu-26.1.2.jar', '14308ce5aec12ebddda3f4a1c3676edbe74a905b', 'https://cdn.modrinth.com/data/mOgUt4GM/versions/we5pcIec/modmenu-18.1.0-beta.1.jar'),
+            @('versions/26.2/libs/iris-26.2.jar',        'bd0b24731a94b8fe164531e6345718d30ab08ed2', 'https://cdn.modrinth.com/data/YL57xq9U/versions/gxZWWnKH/iris-fabric-1.11.4%2Bmc26.2.jar'),
+            @('versions/26.2/libs/modmenu-26.2.jar',     'b61cf1b1308149a4d5c220ac6854210a415a05c4', 'https://cdn.modrinth.com/data/mOgUt4GM/versions/6Y7arWuG/modmenu-20.0.4.jar'),
+            @('versions/26.3/libs/iris-26.3.jar',        'fa03640ba1e4ef2f7ae3619c6373a06e46d0ba2c', 'https://cdn.modrinth.com/data/YL57xq9U/versions/vTN4NRGW/iris-fabric-1.11.7%2Bmc26.3.jar'),
+            @('versions/26.3/libs/modmenu-26.3.jar',     '6c28c979161e173bf4225acf61c9d67813e02402', 'https://cdn.modrinth.com/data/mOgUt4GM/versions/Gu63yAGP/modmenu-21.0.2.jar'))
+          foreach ($d in $deps) {
+            Invoke-WebRequest $d[2] -OutFile $d[0]
+            $h = (Get-FileHash $d[0] -Algorithm SHA1).Hash.ToLower()
+            if ($h -ne $d[1]) { throw "sha1 mismatch for $($d[0]): $h" }
+          }
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.9.3"
+
+      - name: Build jars (1.21.11, 26.1.2, 26.2, 26.3)
+        shell: pwsh
+        run: |
+          $tc = "-Porg.gradle.java.installations.paths=$env:JAVA_HOME_21_X64,$env:JAVA_HOME_25_X64"
+          gradle build $tc --no-daemon; if ($LASTEXITCODE) { exit 1 }
+          foreach ($v in '26.1.2', '26.2', '26.3') { gradle -p "versions/$v" build $tc --no-daemon; if ($LASTEXITCODE) { exit 1 } }
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item build/libs/*.jar, versions/*/build/libs/*.jar out/ -Exclude *-sources.jar
+          $files = @(Get-ChildItem out/*.jar) + @(Get-ChildItem src/main/resources/natives -Recurse -Filter *.dll)
+          $files | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), (Resolve-Path -Relative $_.FullName) } | Tee-Object out/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jars
+          path: out/

@@ -143,7 +143,7 @@ public final class ParticleMotion {
             int prevArray = GL33C.glGetInteger(GL33C.GL_ARRAY_BUFFER_BINDING);
             try (MemoryStack st = MemoryStack.stackPush()) {
                 GL33C.glBindFramebuffer(GL33C.GL_FRAMEBUFFER, fbo);
-                if (boundTarget != mvTex) {
+                {   // re-attached every time: a recreated texture can reuse the old GL name
                     GL33C.glFramebufferTexture2D(GL33C.GL_FRAMEBUFFER, GL33C.GL_COLOR_ATTACHMENT0, GL33C.GL_TEXTURE_2D, mvTex, 0);
                     GL33C.glDrawBuffer(GL33C.GL_COLOR_ATTACHMENT0);
                     boundTarget = mvTex;
